@@ -6,6 +6,7 @@ import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
 import { useAuth } from '../../hooks/useAuth'
 import type { IamUser, Policy } from '../../components/user/userTypes'
+import { parsePolicyRecord } from '../../components/policy/policyUtils'
 import { CreateUserDialog } from '../../components/user/CreateUserDialog'
 import { ChangePasswordDialog } from '../../components/user/ChangePasswordDialog'
 import { AttachPolicyDialog } from '../../components/user/AttachPolicyDialog'
@@ -64,7 +65,10 @@ function UsersPage() {
   const fetchPolicyTemplates = useCallback(async () => {
     try {
       const res = await authFetch(`${API_BASE}/admin/policies`)
-      if (res.ok) setPolicyTemplates(await res.json())
+      if (res.ok) {
+        const data = await res.json()
+        setPolicyTemplates(Array.isArray(data) ? data.map(parsePolicyRecord) : [])
+      }
     } catch {}
   }, [authFetch])
 
@@ -161,7 +165,7 @@ function UsersPage() {
       const res = await authFetch(`${API_BASE}/admin/users/${policyTarget}/policies/attach`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ templateName }),
+        body: JSON.stringify({ policy_name: templateName }),
       })
       if (res.ok) {
         toast.success('Policy attached.')

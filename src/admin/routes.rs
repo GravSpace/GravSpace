@@ -8,7 +8,8 @@ use crate::vault::{
     handlers as vault_handlers, project_handlers as vault_project_handlers,
 };
 use crate::audit::SharedAuditLogger;
-use crate::auth::middleware::{admin_jwt_middleware, admin_only_middleware};
+use crate::auth::admin_rbac::admin_rbac_middleware;
+use crate::auth::middleware::admin_jwt_middleware;
 use crate::config::Config;
 use crate::storage::FileStorage;
 use axum::{
@@ -31,6 +32,7 @@ pub fn admin_router(
         .with_state(storage.clone());
 
     let bucket_and_object_routes = Router::new()
+        .route("/auth/session", get(auth_handlers::session_handler))
         .route("/auth/verify", post(auth_handlers::verify_admin_password))
         .route("/buckets", get(bucket_handlers::list_buckets))
         .route("/buckets/sync", post(bucket_handlers::sync_all_buckets))
@@ -164,7 +166,6 @@ pub fn admin_router(
         .route("/federation/queue/completed", delete(federation_handlers::clear_completed_queue));
 
     let iam_routes = Router::new()
-        .route("/auth/session", get(auth_handlers::session_handler))
         .route("/system/network", get(network_handlers::get_network_info))
         .route("/system/database-stats", get(settings_handlers::get_database_stats))
         .route("/system/db-checkpoint", post(settings_handlers::trigger_db_checkpoint))
@@ -222,7 +223,10 @@ pub fn admin_router(
         .route("/vault/projects/{id}", put(vault_project_handlers::update_project).delete(vault_project_handlers::delete_project))
         .route("/vault/import", post(vault_handlers::import_secrets))
         .route("/vault/export", get(vault_export_handlers::export_secrets))
-        .layer(middleware::from_fn(admin_only_middleware));
+        .layer(middleware::from_fn_with_state(
+            storage.clone(),
+            admin_rbac_middleware,
+        ));
 
     let protected = bucket_and_object_routes
         .layer(axum::extract::DefaultBodyLimit::disable())
@@ -235,15 +239,17 @@ pub fn admin_router(
     let admin_prefixed = Router::new()
         .nest("/admin", protected.clone())
         .nest("/api/admin", protected)
-        .with_state(storage);
+        .with_state(storage.clone());
 
     let audit_stream_state = analytics_handlers::AuditStreamState {
         logger: audit_logger,
         config: config.clone(),
+        storage: storage.clone(),
     };
 
     let federation_stream_state = federation_handlers::FederationStreamState {
         config: config.clone(),
+        storage,
     };
 
     let ws_routes = Router::new()

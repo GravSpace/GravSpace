@@ -219,6 +219,7 @@ pub async fn add_policy(
 
 #[derive(Deserialize)]
 pub struct AttachPolicyPayload {
+    #[serde(alias = "templateName", alias = "template_name")]
     pub policy_name: String,
 }
 
@@ -227,12 +228,24 @@ pub async fn attach_policy(
     Path(username): Path<String>,
     Json(payload): Json<AttachPolicyPayload>,
 ) -> Result<Response, AppError> {
-    let conn = storage.db.conn()?;
-    let global_policies = db::policies::list_global_policies(&conn).await?;
-    if let Some(gp) = global_policies.into_iter().find(|p| p.name == payload.policy_name) {
-        db::policies::upsert_user_policy(&conn, &username, &payload.policy_name, &gp.data).await?;
+    let policy_name = payload.policy_name.trim();
+    if policy_name.is_empty() {
+        return Err(AppError::BadRequest("policy_name is required".to_string()));
     }
-    Ok((StatusCode::OK, Json(json!({ "success": true }))).into_response())
+
+    let conn = storage.db.conn()?;
+    if db::users::get_user(&conn, &username).await?.is_none() {
+        return Err(AppError::NotFound(format!("User '{username}' not found")));
+    }
+
+    let global_policies = db::policies::list_global_policies(&conn).await?;
+    let gp = global_policies
+        .into_iter()
+        .find(|p| p.name == policy_name)
+        .ok_or_else(|| AppError::NotFound(format!("Policy '{policy_name}' not found")))?;
+
+    db::policies::upsert_user_policy(&conn, &username, policy_name, &gp.data).await?;
+    Ok((StatusCode::OK, Json(json!({ "success": true, "policy_name": policy_name }))).into_response())
 }
 
 pub async fn remove_policy(

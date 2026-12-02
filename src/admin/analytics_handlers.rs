@@ -23,6 +23,7 @@ use std::sync::Arc;
 pub struct AuditStreamState {
     pub logger: SharedAuditLogger,
     pub config: Arc<Config>,
+    pub storage: FileStorage,
 }
 
 #[derive(Deserialize)]
@@ -174,9 +175,11 @@ pub async fn stream_audit_logs(
     }
 
     let username = verify_jwt(&token, &state.config.jwt_secret)?;
-    if username != "admin" {
+    if !crate::auth::admin_rbac::has_admin_permission(&state.storage, &username, "admin:audit")
+        .await?
+    {
         return Err(AppError::Forbidden(
-            "Administrator access required".to_string(),
+            "Administrator access required (admin:audit)".to_string(),
         ));
     }
 

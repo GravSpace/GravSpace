@@ -1,4 +1,4 @@
-import { Database, FileText, Tag, Globe, Eye, Upload, Zap, Download } from 'lucide-react'
+import { Database, FileText, Tag, Globe, Eye, Upload, Zap, Download, Shield } from 'lucide-react'
 
 export interface Statement {
   effect: 'Allow' | 'Deny'
@@ -59,6 +59,22 @@ export const ACTION_GROUPS = [
       { id: 's3:PutLifecycleConfiguration', label: 'Set Lifecycle', desc: 'Write lifecycle rules' },
     ],
   },
+  {
+    group: 'Admin Console',
+    icon: Shield,
+    color: 'sky',
+    actions: [
+      { id: 'admin:*', label: 'Full Admin Console', desc: 'Access all admin console endpoints' },
+      { id: 'admin:stats', label: 'Dashboard & Analytics', desc: 'Read system stats and storage metrics' },
+      { id: 'admin:audit', label: 'Audit Logs & Stream', desc: 'Read and stream audit trail events' },
+      { id: 'admin:users', label: 'User & Key Management', desc: 'Manage users, keys, and attached policies' },
+      { id: 'admin:policies', label: 'Policy Templates', desc: 'Manage global IAM policy templates' },
+      { id: 'admin:settings', label: 'System Settings', desc: 'Read and update server configuration' },
+      { id: 'admin:vault', label: 'Secrets Vault', desc: 'Access and manage encrypted vault secrets' },
+      { id: 'admin:presign', label: 'Presigned URLs', desc: 'Generate temporary presigned links' },
+      { id: 'admin:explorer', label: 'S3 CLI Explorer', desc: 'Run S3 explorer console commands' },
+    ],
+  },
 ]
 
 export const ALL_ACTIONS = ACTION_GROUPS.flatMap((g) => g.actions)
@@ -67,28 +83,35 @@ export const PRESETS = [
   {
     name: 'Read Only',
     icon: Eye,
-    description: 'Download and browse — no writes',
+    description: 'Download and browse buckets — no writes',
     color: 'sky',
     actions: ['s3:GetObject', 's3:ListBucket', 's3:ListAllMyBuckets', 's3:HeadObject'],
   },
   {
     name: 'Read Write',
     icon: Upload,
-    description: 'Full object read/write access',
+    description: 'Full object read and write access',
     color: 'emerald',
     actions: ['s3:GetObject', 's3:PutObject', 's3:DeleteObject', 's3:ListBucket', 's3:ListAllMyBuckets', 's3:HeadObject', 's3:CopyObject'],
   },
   {
+    name: 'Stats & Audit',
+    icon: Shield,
+    description: 'Read dashboard stats, analytics, and audit logs',
+    color: 'indigo',
+    actions: ['admin:stats', 'admin:audit'],
+  },
+  {
     name: 'Admin',
     icon: Zap,
-    description: 'Unrestricted access to everything',
+    description: 'Full S3 and admin console permissions',
     color: 'violet',
-    actions: ALL_ACTIONS.map((a) => a.id),
+    actions: ['s3:*', 'admin:*'],
   },
   {
     name: 'Download Only',
     icon: Download,
-    description: 'Only fetch/download objects',
+    description: 'Only fetch or download objects',
     color: 'amber',
     actions: ['s3:GetObject', 's3:HeadObject'],
   },

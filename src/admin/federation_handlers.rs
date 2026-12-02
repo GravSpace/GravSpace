@@ -47,6 +47,7 @@ pub fn broadcast_federation_event(event_type: &str, data: serde_json::Value) {
 #[derive(Clone)]
 pub struct FederationStreamState {
     pub config: Arc<Config>,
+    pub storage: FileStorage,
 }
 
 /// Issues a single-use short-lived (30s) ticket for authenticating WebSocket `/federation/stream`
@@ -105,9 +106,9 @@ pub async fn stream_federation_events(
     }
 
     let username = verify_jwt(&token, &state.config.jwt_secret)?;
-    if username != "admin" {
+    if !crate::auth::admin_rbac::has_admin_permission(&state.storage, &username, "admin:*").await? {
         return Err(AppError::Forbidden(
-            "Administrator access required".to_string(),
+            "Administrator access required (admin:*)".to_string(),
         ));
     }
 

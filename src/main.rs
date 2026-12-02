@@ -82,12 +82,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         // Ensure anonymous user exists in users table for public policies
         let _ = db::users::upsert_user(&conn, "anonymous", "").await;
 
-        // Seed AdministratorAccess policy
+        // Seed AdministratorAccess policy (full S3 + admin console access)
         let admin_policy = serde_json::json!({
             "Version": "2012-10-17",
             "Statement": [{
                 "Effect": "Allow",
-                "Action": ["s3:*"],
+                "Action": ["s3:*", "admin:*"],
                 "Resource": ["*"]
             }]
         });
@@ -95,6 +95,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             &conn,
             "AdministratorAccess",
             &serde_json::to_string(&admin_policy).unwrap_or_default(),
+        )
+        .await;
+
+        // Seed read-only telemetry & audit viewer template for non-root console users
+        let analytics_policy = serde_json::json!({
+            "Version": "2012-10-17",
+            "Statement": [{
+                "Effect": "Allow",
+                "Action": ["admin:stats", "admin:audit"],
+                "Resource": ["*"]
+            }]
+        });
+        let _ = db::policies::upsert_global_policy(
+            &conn,
+            "AdminAnalyticsReadOnly",
+            &serde_json::to_string(&analytics_policy).unwrap_or_default(),
         )
         .await;
     }
