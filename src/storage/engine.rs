@@ -13,6 +13,7 @@ pub struct FileStorage {
     pub db: Database,
     pub vault_db: Database,
     pub federation_db: Database,
+    pub gdrive_db: Option<Database>,
     pub cache: SharedCache,
     pub config: Arc<Config>,
     pub audit: Option<SharedAuditLogger>,
@@ -37,6 +38,7 @@ impl FileStorage {
             db,
             vault_db,
             federation_db,
+            gdrive_db: None,
             cache,
             config,
             audit,
@@ -54,6 +56,18 @@ impl FileStorage {
 
     pub fn federation_conn(&self) -> Result<Connection, AppError> {
         self.federation_db.conn()
+    }
+
+    pub fn gdrive_conn(&self) -> Result<Connection, AppError> {
+        self.gdrive_db
+            .as_ref()
+            .ok_or_else(|| AppError::Internal("Google Drive database not initialized".to_string()))?
+            .conn()
+    }
+
+    pub fn with_gdrive_db(mut self, gdrive_db: Database) -> Self {
+        self.gdrive_db = Some(gdrive_db);
+        self
     }
 
     pub fn with_dispatcher(mut self, dispatcher: Arc<crate::workers::notifications::Dispatcher>) -> Self {

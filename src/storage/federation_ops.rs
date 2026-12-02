@@ -77,6 +77,15 @@ impl FileStorage {
             let _ = self
                 .notify_federation_change(bucket, key, "PUT", version_id, content_hash, physical_size)
                 .await;
+            crate::gdrive::sync_service::notify_gdrive_bucket_change(
+                self,
+                bucket,
+                key,
+                "PUT",
+                physical_size,
+                content_hash,
+            )
+            .await;
         }
     }
 

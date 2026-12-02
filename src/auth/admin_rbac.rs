@@ -18,6 +18,7 @@ pub const ALL_ADMIN_ACTIONS: &[&str] = &[
     "admin:vault",
     "admin:presign",
     "admin:explorer",
+    "admin:gdrive",
 ];
 
 fn normalize_admin_subpath(path: &str) -> &str {
@@ -55,6 +56,8 @@ pub fn required_admin_action(_method: &Method, path: &str) -> &'static str {
         "admin:presign"
     } else if sub == "/s3-explorer" || sub.starts_with("/s3-explorer/") {
         "admin:explorer"
+    } else if sub == "/gdrive" || sub.starts_with("/gdrive/") {
+        "admin:gdrive"
     } else {
         "admin:*"
     }

@@ -23,6 +23,7 @@ import { Route as AdminTrashRouteImport } from './routes/admin/trash'
 import { Route as AdminSettingsRouteImport } from './routes/admin/settings'
 import { Route as AdminPresignsRouteImport } from './routes/admin/presigns'
 import { Route as AdminPoliciesRouteImport } from './routes/admin/policies'
+import { Route as AdminGdriveRouteImport } from './routes/admin/gdrive'
 import { Route as AdminFederationRouteImport } from './routes/admin/federation'
 import { Route as AdminExplorerRouteImport } from './routes/admin/explorer'
 import { Route as AdminDashboardRouteImport } from './routes/admin/dashboard'
@@ -101,6 +102,11 @@ const AdminPoliciesRoute = AdminPoliciesRouteImport.update({
   path: '/policies',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminGdriveRoute = AdminGdriveRouteImport.update({
+  id: '/gdrive',
+  path: '/gdrive',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminFederationRoute = AdminFederationRouteImport.update({
   id: '/federation',
   path: '/federation',
@@ -148,6 +154,7 @@ export interface FileRoutesByFullPath {
   '/admin/dashboard': typeof AdminDashboardRoute
   '/admin/explorer': typeof AdminExplorerRoute
   '/admin/federation': typeof AdminFederationRoute
+  '/admin/gdrive': typeof AdminGdriveRoute
   '/admin/policies': typeof AdminPoliciesRoute
   '/admin/presigns': typeof AdminPresignsRoute
   '/admin/settings': typeof AdminSettingsRoute
@@ -170,6 +177,7 @@ export interface FileRoutesByTo {
   '/admin/dashboard': typeof AdminDashboardRoute
   '/admin/explorer': typeof AdminExplorerRoute
   '/admin/federation': typeof AdminFederationRoute
+  '/admin/gdrive': typeof AdminGdriveRoute
   '/admin/policies': typeof AdminPoliciesRoute
   '/admin/presigns': typeof AdminPresignsRoute
   '/admin/settings': typeof AdminSettingsRoute
@@ -194,6 +202,7 @@ export interface FileRoutesById {
   '/admin/dashboard': typeof AdminDashboardRoute
   '/admin/explorer': typeof AdminExplorerRoute
   '/admin/federation': typeof AdminFederationRoute
+  '/admin/gdrive': typeof AdminGdriveRoute
   '/admin/policies': typeof AdminPoliciesRoute
   '/admin/presigns': typeof AdminPresignsRoute
   '/admin/settings': typeof AdminSettingsRoute
@@ -219,6 +228,7 @@ export interface FileRouteTypes {
     | '/admin/dashboard'
     | '/admin/explorer'
     | '/admin/federation'
+    | '/admin/gdrive'
     | '/admin/policies'
     | '/admin/presigns'
     | '/admin/settings'
@@ -241,6 +251,7 @@ export interface FileRouteTypes {
     | '/admin/dashboard'
     | '/admin/explorer'
     | '/admin/federation'
+    | '/admin/gdrive'
     | '/admin/policies'
     | '/admin/presigns'
     | '/admin/settings'
@@ -264,6 +275,7 @@ export interface FileRouteTypes {
     | '/admin/dashboard'
     | '/admin/explorer'
     | '/admin/federation'
+    | '/admin/gdrive'
     | '/admin/policies'
     | '/admin/presigns'
     | '/admin/settings'
@@ -387,6 +399,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminPoliciesRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/gdrive': {
+      id: '/admin/gdrive'
+      path: '/gdrive'
+      fullPath: '/admin/gdrive'
+      preLoaderRoute: typeof AdminGdriveRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/federation': {
       id: '/admin/federation'
       path: '/federation'
@@ -445,6 +464,7 @@ interface AdminRouteChildren {
   AdminDashboardRoute: typeof AdminDashboardRoute
   AdminExplorerRoute: typeof AdminExplorerRoute
   AdminFederationRoute: typeof AdminFederationRoute
+  AdminGdriveRoute: typeof AdminGdriveRoute
   AdminPoliciesRoute: typeof AdminPoliciesRoute
   AdminPresignsRoute: typeof AdminPresignsRoute
   AdminSettingsRoute: typeof AdminSettingsRoute
@@ -462,6 +482,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminDashboardRoute: AdminDashboardRoute,
   AdminExplorerRoute: AdminExplorerRoute,
   AdminFederationRoute: AdminFederationRoute,
+  AdminGdriveRoute: AdminGdriveRoute,
   AdminPoliciesRoute: AdminPoliciesRoute,
   AdminPresignsRoute: AdminPresignsRoute,
   AdminSettingsRoute: AdminSettingsRoute,

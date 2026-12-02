@@ -73,6 +73,7 @@ export const ACTION_GROUPS = [
       { id: 'admin:vault', label: 'Secrets Vault', desc: 'Access and manage encrypted vault secrets' },
       { id: 'admin:presign', label: 'Presigned URLs', desc: 'Generate temporary presigned links' },
       { id: 'admin:explorer', label: 'S3 CLI Explorer', desc: 'Run S3 explorer console commands' },
+      { id: 'admin:gdrive', label: 'Google Drive Pool', desc: 'Manage gDrive accounts, sync, and shares' },
     ],
   },
 ]

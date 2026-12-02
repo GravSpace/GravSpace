@@ -15,12 +15,16 @@ High-performance, S3-compatible Enterprise Object Storage, Cross-Server Federati
   - Manage remote peer nodes (`endpoint` + `s3_endpoint`), configure **1-Way Outbound** or **2-Way Bidirectional** continuous folder/bucket shares, and reconcile drift automatically.
   - Persistent outbox queue (`db/federation.db`) with exponential retry backoff and real-time WebSocket updates.
   - **Bidirectional Provenance Badges**: Propagates `x-gravspace-*` replication headers on `PUT`/`DELETE`/`HEAD` so both **Source** (`1-Way Outbound`, `Sync: <Peer>`, `2-Way Sync`) and **Target** (`1-Way Inbound`, `Inbound: <Source>`, `2-Way Target`) display live badges at bucket, header, and folder levels.
+- **Google Drive Multi-Account Pool (`gDrive` · `db/gdrive.db`)**:
+  - Aggregate storage across multiple Google accounts (Gmail & Google Workspace) with encrypted OAuth 2.0 / Refresh Token credentials (`AES-256-GCM`), **Combined Quota** summary, and a per-account **Quota Tracker**.
+  - Automatic upload routing with three strategies (`most_available`, `round_robin`, `priority_order` with spillover), unified `/gDrive` folder tree, and manual **Sync Drive** reconciliation for direct edits/deletes made in Google Drive.
+  - **Bucket-to-gDrive Sharing**: Mirror or push S3 buckets, folder prefixes, and objects straight from Buckets into `/gDrive` (`One-Time Copy` or `Live Auto-Sync Rule` via background worker).
 - **Secrets & Agent Vault + PAM (`db/vault.db`)**:
   - Multi-project & multi-environment vault encrypted with **AES-256-GCM AEAD**.
   - Supports KV secrets, Agent Tokens, **Secret Files** (`.txt`, `.md`, `.json` with live validation/formatter, `.pem`, `.key`, `.pub`, `.env`, `.yaml`, `.toml`, `.conf`, `.asc` up to `2 MiB` + Base64 binary fallback), KeyStores (`.jks`/`.p12` with `.zip` bundle download), and PEM Certificates.
   - Full version history + rollback, `.env`/`JSON`/`CSV` import & export, per-file download API (`/api/admin/vault/secrets/{id}/download`), and **Just-In-Time PAM Four-Eyes Approval**.
 - **Security, IAM & Observability**:
-  - HttpOnly Cookie JWT session auth + CSRF `Origin` validation, IAM users, access keys, JSON policy editor, and an interactive **S3 API Explorer & SDK Tester**.
+  - HttpOnly Cookie JWT session auth + CSRF `Origin` validation, IAM users, access keys, policy-driven Admin Console RBAC (`admin:*`, `admin:stats`, `admin:audit`, `admin:users`, `admin:gdrive`, etc.), JSON policy editor, and an interactive **S3 API Explorer & SDK Tester**.
   - SSRF guardrails blocking metadata IPs (`169.254.0.0/16`), non-HTTP schemes, and internal ports.
   - Real-time Audit Logs (WebSocket stream), health probes (`/health/live`, `/health/ready`, `/health/startup`), and Prometheus metrics (`/metrics`).
 - **Companion `grav` CLI (`crates/grav`)**:
@@ -37,7 +41,7 @@ High-performance, S3-compatible Enterprise Object Storage, Cross-Server Federati
 | **Storage & Admin Core**  | Rust 2021, Axum 0.8, Tokio, Turso (`turso` 0.4)                              | Admin `:8080`, S3 `:9000`                              |
 | **Web Dashboard**         | React 19, TanStack Start/Router, Vite 8, Tailwind v4, `@ui-sdk/react`, Nitro | `:3000` (`/api` & `/s3` proxied)                       |
 | **CLI Binary**            | Rust workspace crate `crates/grav`                                           | `grav`                                                 |
-| **Metadata Domains**      | Embedded Turso (libSQL WAL, flushed cleanly on shutdown)                     | `./db/turso.db`, `./db/vault.db`, `./db/federation.db` |
+| **Metadata Domains**      | Embedded Turso (libSQL WAL, flushed cleanly on shutdown)                     | `./db/turso.db`, `./db/vault.db`, `./db/federation.db`, `./db/gdrive.db` |
 | **Object Payload Store**  | Direct filesystem streaming storage                                          | `./data`                                               |
 | **Optional Shared Cache** | Moka in-memory (default) or Redis (`--features redis-cache`)                 | `:6379`                                                |
 
@@ -47,6 +51,7 @@ High-performance, S3-compatible Enterprise Object Storage, Cross-Server Federati
 
 - [Quick Start (Docker Compose)](#quick-start-docker-compose)
 - [Local Development](#local-development)
+- [Google Drive Multi-Account Setup](#google-drive-multi-account-setup)
 - [Using `grav` CLI](#using-grav-cli)
 - [Environment Variables](#environment-variables)
 - [S3 CLI Usage (`aws-cli`)](#s3-cli-usage-aws-cli)
@@ -63,10 +68,15 @@ High-performance, S3-compatible Enterprise Object Storage, Cross-Server Federati
    cp .env.example .env
    ```
 
-   Set strong random secrets for production:
+   Set strong random secrets & initial S3 keys for production:
 
    ```bash
+   # JWT / VAULT / SSE master keys
    openssl rand -base64 32
+
+   # Initial S3 Access Key (20 uppercase chars) & Secret Key (40 chars)
+   echo "INITIAL_ADMIN_ACCESS_KEY=$(openssl rand -hex 10 | tr '[:lower:]' '[:upper:]')"
+   echo "INITIAL_ADMIN_SECRET_KEY=$(openssl rand -hex 20)"
    ```
 
 2. **Start with pre-built GHCR images or build locally**:
@@ -106,7 +116,7 @@ cargo run --bin storage-server
 
 - Admin API runs on `http://127.0.0.1:8080` (`ADMIN_PORT`)
 - S3 API runs on `http://127.0.0.1:9000` (`S3_PORT`)
-- Embedded databases auto-initialize in `./db/turso.db`, `./db/vault.db`, and `./db/federation.db`.
+- Embedded databases auto-initialize in `./db/turso.db`, `./db/vault.db`, `./db/federation.db`, and `./db/gdrive.db`.
 
 To enable Redis distributed cache support at compile time:
 
@@ -136,6 +146,18 @@ docker build -t gravspace-core:latest .
 # Frontend SSR/UI
 docker build -t gravspace-frontend:latest ./frontend
 ```
+
+---
+
+## Google Drive Multi-Account Setup
+
+To connect multiple Google Drive accounts at `/admin/gdrive`:
+
+1. Create an **OAuth 2.0 Web Application** client in Google Cloud Console with the **Google Drive API** enabled and add your callback URL to **Authorized redirect URIs**:
+   - Local dev: `http://localhost:3000/api/admin/gdrive/oauth/callback`
+   - Production: `https://<your-dashboard-domain>/api/admin/gdrive/oauth/callback`
+2. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env` (or configure them directly inside **Connect Account / Pool Settings** in `/admin/gdrive` where secrets are encrypted at rest).
+3. Step-by-step instructions (including test-user allowlist setup and manual Refresh Token fallback via OAuth Playground for LAN deployments) are available in [docs/google-drive-oauth-setup.md](docs/google-drive-oauth-setup.md).
 
 ---
 
@@ -190,6 +212,9 @@ Environment overrides for `grav`:
 | `DATABASE_URL`              | Path/URL for primary S3 metadata DB (or `TURSO_DATABASE_URL`)                                                      | `./db/turso.db`       |
 | `VAULT_DATABASE_URL`        | Path/URL for Vault DB                                                                                              | `./db/vault.db`       |
 | `FEDERATION_DATABASE_URL`   | Path/URL for Federation DB                                                                                         | `./db/federation.db`  |
+| `GDRIVE_DATABASE_URL`       | Path/URL for Google Drive multi-account pool DB                                                                    | `./db/gdrive.db`      |
+| `GOOGLE_CLIENT_ID`          | Google Cloud OAuth 2.0 Client ID for Google Drive Pool (optional if configured in UI)                              | -                     |
+| `GOOGLE_CLIENT_SECRET`      | Google Cloud OAuth 2.0 Client Secret for Google Drive Pool (optional if configured in UI)                          | -                     |
 | `DATABASE_AUTH_TOKEN`       | Auth token if connecting to remote Turso Cloud (or `TURSO_AUTH_TOKEN`)                                             | -                     |
 | `GRAVSPACE_NODE_NAME`       | Custom node name announced in federation provenance headers                                                        | system `HOSTNAME`     |
 | `SYNC_WORKER_INTERVAL`      | Background reconcile worker interval (`30s`, `5m`, `1h`)                                                           | `5m`                  |

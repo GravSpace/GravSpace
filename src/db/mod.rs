@@ -5,6 +5,10 @@ pub mod federation_inbound;
 pub mod federation_peers;
 pub mod federation_recovery;
 pub mod federation_shares;
+pub mod gdrive_accounts;
+pub mod gdrive_files;
+pub mod gdrive_share_states;
+pub mod gdrive_shares;
 pub mod migration;
 pub mod multipart;
 pub mod objects;
@@ -13,6 +17,7 @@ pub mod presign;
 pub mod replications;
 pub mod schema;
 pub mod schema_federation;
+pub mod schema_gdrive;
 pub mod schema_vault;
 pub mod settings;
 pub mod shard_migration;
@@ -108,6 +113,24 @@ impl Database {
         }
 
         tracing::info!("Turso Federation database initialized at {path_str}");
+        Ok(database)
+    }
+
+    /// Open and initialize Google Drive multi-account database (db/gdrive.db)
+    pub async fn open_gdrive(path_str: &str) -> Result<Self, AppError> {
+        let database = Self::open_local(path_str).await?;
+        let conn = database.conn()?;
+
+        for statement in schema_gdrive::SCHEMA.split(';') {
+            let trimmed = statement.trim();
+            if !trimmed.is_empty() {
+                conn.execute(trimmed, ()).await.map_err(|e| {
+                    DbError::Query(format!("Failed to execute gdrive schema statement: {e}"))
+                })?;
+            }
+        }
+
+        tracing::info!("Turso Google Drive database initialized at {path_str}");
         Ok(database)
     }
 

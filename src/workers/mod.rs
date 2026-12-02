@@ -4,6 +4,7 @@ pub mod federation_announce;
 pub mod federation_pull;
 pub mod federation_transfer;
 pub mod federation_worker;
+pub mod gdrive_worker;
 pub mod lifecycle;
 pub mod notifications;
 pub mod sync;
@@ -36,7 +37,9 @@ pub fn start_workers(
 
     tokio::spawn(db_maintenance::start_db_maintenance_worker(storage.clone(), 300));
 
-    tokio::spawn(federation_worker::start_federation_worker(storage));
+    tokio::spawn(federation_worker::start_federation_worker(storage.clone()));
+
+    tokio::spawn(gdrive_worker::start_gdrive_worker(storage));
 
     tokio::spawn(dispatcher.run());
 }

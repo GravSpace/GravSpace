@@ -1,6 +1,7 @@
 use super::{
-    analytics_handlers, auth_handlers, bucket_handlers, federation_handlers, network_handlers, object_handlers,
-    policy_handlers, presign_handlers, s3_explorer_handlers, settings_handlers, trash_handlers, user_handlers,
+    analytics_handlers, auth_handlers, bucket_handlers, federation_handlers, gdrive_files_handlers,
+    gdrive_handlers, gdrive_share_handlers, network_handlers, object_handlers, policy_handlers,
+    presign_handlers, s3_explorer_handlers, settings_handlers, trash_handlers, user_handlers,
     webhook_handlers,
 };
 use crate::vault::{
@@ -29,6 +30,8 @@ pub fn admin_router(
         .route("/api/login", post(auth_handlers::login_handler))
         .route("/logout", post(auth_handlers::logout_handler))
         .route("/api/logout", post(auth_handlers::logout_handler))
+        .route("/admin/gdrive/oauth/callback", get(gdrive_handlers::oauth_callback))
+        .route("/api/admin/gdrive/oauth/callback", get(gdrive_handlers::oauth_callback))
         .with_state(storage.clone());
 
     let bucket_and_object_routes = Router::new()
@@ -42,6 +45,7 @@ pub fn admin_router(
         )
         .route("/buckets/{bucket}/info", get(bucket_handlers::get_bucket_info))
         .route("/buckets/{bucket}/sync", post(bucket_handlers::sync_bucket))
+        .route("/buckets/{bucket}/share-gdrive", post(gdrive_share_handlers::share_bucket_to_gdrive))
         .route(
             "/buckets/{bucket}/versioning",
             put(bucket_handlers::set_bucket_versioning),
@@ -223,6 +227,24 @@ pub fn admin_router(
         .route("/vault/projects/{id}", put(vault_project_handlers::update_project).delete(vault_project_handlers::delete_project))
         .route("/vault/import", post(vault_handlers::import_secrets))
         .route("/vault/export", get(vault_export_handlers::export_secrets))
+        .route("/gdrive/overview", get(gdrive_handlers::get_overview))
+        .route("/gdrive/settings", post(gdrive_handlers::update_pool_settings))
+        .route("/gdrive/oauth/start", get(gdrive_handlers::oauth_start))
+        .route("/gdrive/accounts/manual", post(gdrive_handlers::connect_manual_account))
+        .route("/gdrive/accounts/{id}/refresh", post(gdrive_handlers::refresh_account))
+        .route("/gdrive/accounts/{id}", patch(gdrive_handlers::update_account).delete(gdrive_handlers::remove_account))
+        .route("/gdrive/sync", post(gdrive_files_handlers::sync_drive))
+        .route("/gdrive/files", get(gdrive_files_handlers::list_drive_files))
+        .route("/gdrive/files/upload", post(gdrive_files_handlers::upload_drive_file).layer(axum::extract::DefaultBodyLimit::disable()))
+        .route("/gdrive/files/{id}/download", get(gdrive_files_handlers::download_drive_file))
+        .route("/gdrive/files/{id}", delete(gdrive_files_handlers::delete_drive_file_handler))
+        .route("/gdrive/folders", post(gdrive_files_handlers::create_drive_folder))
+        .route("/gdrive/shares", get(gdrive_share_handlers::list_gdrive_shares).post(gdrive_share_handlers::create_gdrive_share))
+        .route("/gdrive/shares/{id}", patch(gdrive_share_handlers::update_gdrive_share).put(gdrive_share_handlers::update_gdrive_share).delete(gdrive_share_handlers::delete_gdrive_share))
+        .route("/gdrive/shares/{id}/reconcile", post(gdrive_share_handlers::reconcile_gdrive_share))
+        .route("/gdrive/queue", get(gdrive_share_handlers::list_gdrive_queue))
+        .route("/gdrive/queue/retry", post(gdrive_share_handlers::retry_gdrive_queue))
+        .route("/gdrive/queue/completed", delete(gdrive_share_handlers::clear_gdrive_queue))
         .layer(middleware::from_fn_with_state(
             storage.clone(),
             admin_rbac_middleware,

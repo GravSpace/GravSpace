@@ -19,14 +19,19 @@ services:
       - DATABASE_URL=${DATABASE_URL:-./db/turso.db}
       - VAULT_DATABASE_URL=${VAULT_DATABASE_URL:-./db/vault.db}
       - FEDERATION_DATABASE_URL=${FEDERATION_DATABASE_URL:-./db/federation.db}
+      - GDRIVE_DATABASE_URL=${GDRIVE_DATABASE_URL:-./db/gdrive.db}
       - TURSO_DATABASE_URL=${TURSO_DATABASE_URL:-}
       - DATABASE_AUTH_TOKEN=${DATABASE_AUTH_TOKEN:-}
       - TURSO_AUTH_TOKEN=${TURSO_AUTH_TOKEN:-}
+      # Google Drive Multi-Account Pool (Optional - or configure via UI)
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
+      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-}
       # Initial Admin (Optional)
       - INITIAL_ADMIN_PASSWORD=${INITIAL_ADMIN_PASSWORD:-}
       - INITIAL_ADMIN_ACCESS_KEY=${INITIAL_ADMIN_ACCESS_KEY:-}
       - INITIAL_ADMIN_SECRET_KEY=${INITIAL_ADMIN_SECRET_KEY:-}
       # Encryption (Optional)
+      - VAULT_MASTER_KEY=${VAULT_MASTER_KEY:-}
       - SSE_MASTER_KEY=${SSE_MASTER_KEY:-}
       # Worker Intervals (Optional)
       - SYNC_WORKER_INTERVAL=${SYNC_WORKER_INTERVAL:-5m}

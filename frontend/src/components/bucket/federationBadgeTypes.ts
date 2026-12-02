@@ -1,4 +1,5 @@
 import type { CrossServerShare } from '../federation/federationTypes'
+import type { GDriveBucketShare } from '../gdrive/gdriveTypes'
 
 export interface InboundFederationBinding {
   id: number
@@ -90,17 +91,23 @@ export async function fetchFederationBadgeState(
   apiBase: string,
   authFetch: (url: string, init?: RequestInit) => Promise<Response>,
   bucket?: string,
-): Promise<{ shares: CrossServerShare[]; inboundShares: InboundFederationBinding[] }> {
+): Promise<{
+  shares: CrossServerShare[]
+  inboundShares: InboundFederationBinding[]
+  gdriveShares: GDriveBucketShare[]
+}> {
   const inboundUrl = bucket
     ? `${apiBase}/admin/federation/inbound?bucket=${encodeURIComponent(bucket)}`
     : `${apiBase}/admin/federation/inbound`
-  const [sharesRes, inboundRes] = await Promise.all([
+  const [sharesRes, inboundRes, gdriveRes] = await Promise.all([
     authFetch(`${apiBase}/admin/federation/shares`),
     authFetch(inboundUrl),
+    authFetch(`${apiBase}/admin/gdrive/shares`).catch(() => new Response('[]', { status: 403 })),
   ])
   const shares: CrossServerShare[] = sharesRes.ok ? ((await sharesRes.json()) || []) : []
   const inboundShares: InboundFederationBinding[] = inboundRes.ok
     ? ((await inboundRes.json()) || [])
     : []
-  return { shares, inboundShares }
+  const gdriveShares: GDriveBucketShare[] = gdriveRes.ok ? ((await gdriveRes.json()) || []) : []
+  return { shares, inboundShares, gdriveShares }
 }

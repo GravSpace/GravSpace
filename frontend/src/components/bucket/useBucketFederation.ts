@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react'
 import { toast } from 'sonner'
 import type { CrossServerShare } from '../federation/federationTypes'
+import type { GDriveBucketShare } from '../gdrive/gdriveTypes'
 import {
   fetchFederationBadgeState,
   type InboundFederationBinding,
@@ -13,6 +14,7 @@ export function useBucketFederation(
 ) {
   const [shares, setShares] = useState<CrossServerShare[]>([])
   const [inboundShares, setInboundShares] = useState<InboundFederationBinding[]>([])
+  const [gdriveShares, setGDriveShares] = useState<GDriveBucketShare[]>([])
 
   const refreshFederation = useCallback(async () => {
     const next = await fetchFederationBadgeState(apiBase, authFetch, bucket)
@@ -26,6 +28,11 @@ export function useBucketFederation(
         : next.shares,
     )
     setInboundShares(next.inboundShares)
+    setGDriveShares(
+      bucket
+        ? next.gdriveShares.filter((g) => g.enabled && g.source_bucket === bucket)
+        : next.gdriveShares,
+    )
   }, [apiBase, authFetch, bucket])
 
   const dismissInbound = useCallback(
@@ -43,5 +50,5 @@ export function useBucketFederation(
     [apiBase, authFetch],
   )
 
-  return { shares, inboundShares, refreshFederation, dismissInbound }
+  return { shares, inboundShares, gdriveShares, refreshFederation, dismissInbound }
 }
