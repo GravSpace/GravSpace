@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { Button } from '../ui/button'
 import { Badge } from '../ui/badge'
 import type { Policy } from './policyTypes'
+import { formatPolicyDocument } from './policyUtils'
 
 interface Props {
   policy: Policy
@@ -84,7 +85,7 @@ export function PolicyCard({ policy, onView, onDelete }: Props) {
               size="sm"
               className="h-5 text-[9px] px-2 text-muted-foreground hover:text-foreground"
               onClick={() => {
-                navigator.clipboard.writeText(JSON.stringify(policy, null, 2))
+                navigator.clipboard.writeText(formatPolicyDocument(policy))
                 toast.success('Policy JSON copied.')
               }}
             >

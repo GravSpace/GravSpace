@@ -7,7 +7,9 @@ import {
   TooltipTrigger,
 } from '../ui/tooltip'
 import type { CrossServerShare } from '../federation/federationTypes'
+import type { GDriveBucketShare } from '../gdrive/gdriveTypes'
 import type { InboundFederationBinding } from './federationBadgeTypes'
+import { GDriveBucketBadge, GDriveFolderBadge } from './GDriveSyncBadge'
 import {
   InboundBucketBadge,
   InboundFolderBadge,
@@ -18,11 +20,13 @@ export function BucketFederationBadge({
   bucket,
   shares = [],
   inboundShares = [],
+  gdriveShares = [],
   onDismissInbound,
 }: {
   bucket: string
   shares?: CrossServerShare[]
   inboundShares?: InboundFederationBinding[]
+  gdriveShares?: GDriveBucketShare[]
   onDismissInbound?: (id: number) => void
 }) {
   const enabledShares = shares.filter((s) => s.enabled)
@@ -35,13 +39,18 @@ export function BucketFederationBadge({
     (s) => s.source_bucket === bucket && s.sync_mode !== 'two_way',
   )
 
+  const gdriveBadge = <GDriveBucketBadge bucket={bucket} gdriveShares={gdriveShares} />
+
   const inboundBadge = (
-    <InboundBucketBadge
-      bucket={bucket}
-      shares={shares}
-      inboundShares={inboundShares}
-      onDismissInbound={onDismissInbound}
-    />
+    <>
+      {gdriveBadge}
+      <InboundBucketBadge
+        bucket={bucket}
+        shares={shares}
+        inboundShares={inboundShares}
+        onDismissInbound={onDismissInbound}
+      />
+    </>
   )
 
   if (twoWay.length === 0 && outboundOneWay.length === 0) {
@@ -163,21 +172,26 @@ export function BucketHeaderFederationBadge({
   bucketName,
   shares = [],
   inboundShares = [],
+  gdriveShares = [],
   onDismissInbound,
 }: {
   bucketName: string
   shares?: CrossServerShare[]
   inboundShares?: InboundFederationBinding[]
+  gdriveShares?: GDriveBucketShare[]
   onDismissInbound?: (id: number) => void
 }) {
   const enabledShares = shares.filter((s) => s.enabled)
   const inboundBadge = (
-    <InboundHeaderBadge
-      bucketName={bucketName}
-      shares={shares}
-      inboundShares={inboundShares}
-      onDismissInbound={onDismissInbound}
-    />
+    <>
+      <GDriveBucketBadge bucket={bucketName} gdriveShares={gdriveShares} />
+      <InboundHeaderBadge
+        bucketName={bucketName}
+        shares={shares}
+        inboundShares={inboundShares}
+        onDismissInbound={onDismissInbound}
+      />
+    </>
   )
 
   const twoWay = enabledShares.find(
@@ -248,12 +262,14 @@ export function FolderFederationBadge({
   folderPrefix,
   shares = [],
   inboundShares = [],
+  gdriveShares = [],
   onDismissInbound,
 }: {
   currentBucket: string
   folderPrefix: string
   shares?: CrossServerShare[]
   inboundShares?: InboundFederationBinding[]
+  gdriveShares?: GDriveBucketShare[]
   onDismissInbound?: (id: number) => void
 }) {
   const cleanFolder = folderPrefix.replace(/\/$/, '')
@@ -265,13 +281,20 @@ export function FolderFederationBadge({
   })
 
   const inboundBadge = (
-    <InboundFolderBadge
-      currentBucket={currentBucket}
-      folderPrefix={folderPrefix}
-      shares={shares}
-      inboundShares={inboundShares}
-      onDismissInbound={onDismissInbound}
-    />
+    <>
+      <GDriveFolderBadge
+        currentBucket={currentBucket}
+        folderPrefix={folderPrefix}
+        gdriveShares={gdriveShares}
+      />
+      <InboundFolderBadge
+        currentBucket={currentBucket}
+        folderPrefix={folderPrefix}
+        shares={shares}
+        inboundShares={inboundShares}
+        onDismissInbound={onDismissInbound}
+      />
+    </>
   )
 
   if (!matching) return inboundBadge

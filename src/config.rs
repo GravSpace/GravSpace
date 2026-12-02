@@ -10,6 +10,9 @@ pub struct Config {
     pub database_auth_token: String,
     pub vault_database_url: String,
     pub federation_database_url: String,
+    pub gdrive_database_url: String,
+    pub google_client_id: Option<String>,
+    pub google_client_secret: Option<String>,
     pub server_host: String,
     pub cdn_hosts: Vec<String>,
     pub initial_admin_password: Option<String>,
@@ -65,6 +68,14 @@ impl Config {
             .unwrap_or_else(|_| "./db/vault.db".to_string());
         let federation_database_url = env::var("FEDERATION_DATABASE_URL")
             .unwrap_or_else(|_| "./db/federation.db".to_string());
+        let gdrive_database_url = env::var("GDRIVE_DATABASE_URL")
+            .unwrap_or_else(|_| "./db/gdrive.db".to_string());
+        let google_client_id = env::var("GOOGLE_CLIENT_ID")
+            .ok()
+            .filter(|s| !s.trim().is_empty());
+        let google_client_secret = env::var("GOOGLE_CLIENT_SECRET")
+            .ok()
+            .filter(|s| !s.trim().is_empty());
 
         let server_host = env::var("SERVER_HOST").unwrap_or_default();
         let cdn_hosts = env::var("CDN_HOSTS")
@@ -115,6 +126,9 @@ impl Config {
             database_auth_token,
             vault_database_url,
             federation_database_url,
+            gdrive_database_url,
+            google_client_id,
+            google_client_secret,
             server_host,
             cdn_hosts,
             initial_admin_password,

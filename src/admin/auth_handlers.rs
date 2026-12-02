@@ -195,16 +195,25 @@ pub async fn logout_handler(headers: HeaderMap) -> Response {
     resp
 }
 
-pub async fn session_handler(Extension(ctx): Extension<AuthContext>) -> Response {
-    (
+pub async fn session_handler(
+    State(storage): State<FileStorage>,
+    Extension(ctx): Extension<AuthContext>,
+) -> Result<Response, AppError> {
+    let permissions =
+        crate::auth::admin_rbac::granted_admin_permissions(&storage, &ctx.username).await?;
+    let is_admin = ctx.is_admin
+        || crate::auth::admin_rbac::has_admin_permission(&storage, &ctx.username, "admin:*")
+            .await?;
+    Ok((
         StatusCode::OK,
         Json(json!({
             "authenticated": true,
             "username": ctx.username,
-            "is_admin": ctx.is_admin,
+            "is_admin": is_admin,
+            "permissions": permissions,
         })),
     )
-        .into_response()
+        .into_response())
 }
 
 #[derive(Deserialize)]

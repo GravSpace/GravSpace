@@ -1,4 +1,21 @@
 import { toast } from 'sonner'
+import type { GDriveBucketShare, GDriveQueueItem } from '../gdrive/gdriveTypes'
+
+export type ShareDestinationType = 'peer' | 'gdrive'
+export type EditingShareTarget =
+  | { kind: 'peer'; share: CrossServerShare }
+  | { kind: 'gdrive'; share: GDriveBucketShare }
+  | null
+
+export interface PaginatedGDriveQueueResponse {
+  items: GDriveQueueItem[]
+  total: number
+  page: number
+  limit: number
+  total_pages: number
+  counts: QueueCounts
+  pending_bytes: number
+}
 
 export interface RemoteServer {
   id: number

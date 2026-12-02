@@ -9,6 +9,7 @@ const ROUTE_TITLES: ReadonlyArray<[string, string]> = [
   ['/admin/buckets/', 'Bucket Explorer'],
   ['/admin/buckets', 'Buckets'],
   ['/admin/federation', 'Federation & Sync'],
+  ['/admin/gdrive', 'Google Drive Pool'],
   ['/admin/vault', 'Vault & Secrets'],
   ['/admin/presigns', 'Presigned Links'],
   ['/admin/explorer', 'S3 API Explorer'],

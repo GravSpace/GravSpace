@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import type { GDriveBucketShare, GDriveOverview, GDriveQueueItem } from '../gdrive/gdriveTypes'
 import type {
   CrossServerShare,
+  PaginatedGDriveQueueResponse,
   PaginatedSyncQueueResponse,
   QueueStatusFilter,
   RemoteServer,
@@ -9,7 +11,7 @@ import type {
 } from './federationTypes'
 
 export interface PendingConfirmAction {
-  kind: 'peer' | 'share'
+  kind: 'peer' | 'share' | 'gdrive_share'
   id: number
   name: string
 }
@@ -21,6 +23,8 @@ interface UseFederationDataOptions {
   searchQuery: string
 }
 
+const EMPTY_COUNTS = { all: 0, pending: 0, syncing: 0, completed: 0, failed: 0 }
+
 export function useFederationData({
   apiBase,
   authFetch,
@@ -29,6 +33,8 @@ export function useFederationData({
 }: UseFederationDataOptions) {
   const [peers, setPeers] = useState<RemoteServer[]>([])
   const [shares, setShares] = useState<CrossServerShare[]>([])
+  const [gdriveShares, setGDriveShares] = useState<GDriveBucketShare[]>([])
+  const [gdriveOverview, setGDriveOverview] = useState<GDriveOverview | null>(null)
   const [queue, setQueue] = useState<SyncQueueItem[]>([])
   const [queuePage, setQueuePage] = useState(1)
   const [queueLimit, setQueueLimit] = useState(25)
@@ -38,13 +44,25 @@ export function useFederationData({
     page: 1,
     limit: 25,
     total_pages: 1,
-    counts: { all: 0, pending: 0, syncing: 0, completed: 0, failed: 0 },
+    counts: EMPTY_COUNTS,
+    pending_bytes: 0,
+  })
+  const [gdriveQueue, setGDriveQueue] = useState<GDriveQueueItem[]>([])
+  const [gdriveQueuePage, setGDriveQueuePage] = useState(1)
+  const [gdriveQueueLimit, setGDriveQueueLimit] = useState(25)
+  const [gdriveQueueStatus, setGDriveQueueStatus] = useState<QueueStatusFilter>('all')
+  const [gdriveQueueMeta, setGDriveQueueMeta] = useState<Omit<PaginatedGDriveQueueResponse, 'items'>>({
+    total: 0,
+    page: 1,
+    limit: 25,
+    total_pages: 1,
+    counts: EMPTY_COUNTS,
     pending_bytes: 0,
   })
   const [localBuckets, setLocalBuckets] = useState<string[]>([])
   const [loading, setLoading] = useState(false)
   const [pingingId, setPingingId] = useState<number | null>(null)
-  const [reconcilingId, setReconcilingId] = useState<number | null>(null)
+  const [reconcilingId, setReconcilingId] = useState<string | null>(null)
   const [pendingDelete, setPendingDelete] = useState<PendingConfirmAction | null>(null)
 
   const refreshTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({})
@@ -57,6 +75,17 @@ export function useFederationData({
   const fetchShares = useCallback(async () => {
     const res = await authFetch(`${apiBase}/admin/federation/shares`)
     if (res.ok) setShares((await res.json()) || [])
+  }, [apiBase, authFetch])
+
+  const fetchGDriveShares = useCallback(async () => {
+    try {
+      const [sRes, ovRes] = await Promise.all([
+        authFetch(`${apiBase}/admin/gdrive/shares`),
+        authFetch(`${apiBase}/admin/gdrive/overview`),
+      ])
+      if (sRes.ok) setGDriveShares((await sRes.json()) || [])
+      if (ovRes.ok) setGDriveOverview(await ovRes.json())
+    } catch {}
   }, [apiBase, authFetch])
 
   const fetchQueue = useCallback(async () => {
@@ -77,11 +106,37 @@ export function useFederationData({
         page: qData.page ?? 1,
         limit: qData.limit ?? queueLimit,
         total_pages: qData.total_pages ?? 1,
-        counts: qData.counts ?? { all: 0, pending: 0, syncing: 0, completed: 0, failed: 0 },
+        counts: qData.counts ?? EMPTY_COUNTS,
         pending_bytes: qData.pending_bytes ?? 0,
       })
     }
   }, [apiBase, authFetch, queuePage, queueLimit, queueStatus, activeTab, searchQuery])
+
+  const fetchGDriveQueue = useCallback(async () => {
+    const params = new URLSearchParams({
+      paginated: 'true',
+      page: String(gdriveQueuePage),
+      limit: String(gdriveQueueLimit),
+    })
+    if (gdriveQueueStatus !== 'all') params.set('status', gdriveQueueStatus)
+    if (activeTab === 'queue' && searchQuery.trim()) params.set('q', searchQuery.trim())
+
+    try {
+      const res = await authFetch(`${apiBase}/admin/gdrive/queue?${params.toString()}`)
+      if (res.ok) {
+        const qData: PaginatedGDriveQueueResponse = await res.json()
+        setGDriveQueue(qData.items || [])
+        setGDriveQueueMeta({
+          total: qData.total ?? 0,
+          page: qData.page ?? 1,
+          limit: qData.limit ?? gdriveQueueLimit,
+          total_pages: qData.total_pages ?? 1,
+          counts: qData.counts ?? EMPTY_COUNTS,
+          pending_bytes: qData.pending_bytes ?? 0,
+        })
+      }
+    } catch {}
+  }, [apiBase, authFetch, gdriveQueuePage, gdriveQueueLimit, gdriveQueueStatus, activeTab, searchQuery])
 
   const fetchBuckets = useCallback(async () => {
     const res = await authFetch(`${apiBase}/admin/buckets`)
@@ -97,14 +152,21 @@ export function useFederationData({
     async (silent = false) => {
       if (!silent) setLoading(true)
       try {
-        await Promise.all([fetchPeers(), fetchShares(), fetchQueue(), fetchBuckets()])
+        await Promise.all([
+          fetchPeers(),
+          fetchShares(),
+          fetchGDriveShares(),
+          fetchQueue(),
+          fetchGDriveQueue(),
+          fetchBuckets(),
+        ])
       } catch (e: any) {
         if (!silent) toast.error('Failed to load federation data: ' + e.message)
       } finally {
         if (!silent) setLoading(false)
       }
     },
-    [fetchPeers, fetchShares, fetchQueue, fetchBuckets],
+    [fetchPeers, fetchShares, fetchGDriveShares, fetchQueue, fetchGDriveQueue, fetchBuckets],
   )
 
   useEffect(() => {
@@ -119,7 +181,9 @@ export function useFederationData({
 
   const scheduleStreamRefresh = useCallback(
     (eventType: string) => {
-      const bucket = eventType.startsWith('peer')
+      const bucket = eventType.startsWith('gdrive')
+        ? 'gdrive'
+        : eventType.startsWith('peer')
         ? 'peers'
         : eventType.startsWith('share')
         ? 'shares'
@@ -127,18 +191,18 @@ export function useFederationData({
 
       clearTimeout(refreshTimers.current[bucket])
       refreshTimers.current[bucket] = setTimeout(() => {
-        if (bucket === 'peers') {
+        if (bucket === 'gdrive') {
+          void fetchGDriveShares()
+          void fetchGDriveQueue()
+        } else if (bucket === 'peers') {
           void fetchPeers()
-        } else if (bucket === 'shares') {
-          void fetchShares()
-          void fetchQueue()
         } else {
-          void fetchQueue()
           void fetchShares()
+          void fetchQueue()
         }
       }, 300)
     },
-    [fetchPeers, fetchShares, fetchQueue],
+    [fetchPeers, fetchShares, fetchGDriveShares, fetchQueue, fetchGDriveQueue],
   )
 
   async function handlePingPeer(id: number) {
@@ -185,6 +249,24 @@ export function useFederationData({
     }
   }
 
+  async function handleToggleGDriveShare(id: number, enabled: boolean) {
+    try {
+      const res = await authFetch(`${apiBase}/admin/gdrive/shares/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled }),
+      })
+      if (res.ok) {
+        toast.success(enabled ? 'gDrive share resumed.' : 'gDrive share paused.')
+        await fetchGDriveShares()
+      } else {
+        toast.error('Failed to update gDrive share status')
+      }
+    } catch (err: any) {
+      toast.error('Toggle failed: ' + err.message)
+    }
+  }
+
   async function executePendingDelete() {
     if (!pendingDelete) return
     const { kind, id, name } = pendingDelete
@@ -193,11 +275,13 @@ export function useFederationData({
       const path =
         kind === 'peer'
           ? `${apiBase}/admin/federation/peers/${id}`
+          : kind === 'gdrive_share'
+          ? `${apiBase}/admin/gdrive/shares/${id}`
           : `${apiBase}/admin/federation/shares/${id}`
       const res = await authFetch(path, { method: 'DELETE' })
       if (res.ok) {
         toast.success(kind === 'peer' ? `Peer "${name}" removed.` : `Share rule "${name}" removed.`)
-        await Promise.all([fetchPeers(), fetchShares(), fetchQueue()])
+        await loadData(true)
       }
     } catch (err: any) {
       toast.error('Delete failed: ' + err.message)
@@ -205,7 +289,7 @@ export function useFederationData({
   }
 
   async function handleReconcile(id: number, name: string) {
-    setReconcilingId(id)
+    setReconcilingId(`peer-${id}`)
     try {
       const res = await authFetch(`${apiBase}/admin/federation/shares/${id}/reconcile`, { method: 'POST' })
       if (res.ok) {
@@ -220,24 +304,44 @@ export function useFederationData({
     }
   }
 
-  async function handleRetryQueue() {
+  async function handleReconcileGDrive(id: number, name: string) {
+    setReconcilingId(`gdrive-${id}`)
     try {
-      const res = await authFetch(`${apiBase}/admin/federation/queue/retry-failed`, { method: 'POST' })
+      const res = await authFetch(`${apiBase}/admin/gdrive/shares/${id}/reconcile`, { method: 'POST' })
       if (res.ok) {
-        toast.success('Retrying all pending and failed tasks.')
-        await fetchQueue()
+        const data = await res.json()
+        toast.success(`gDrive sync queued for "${name}": ${data.queued || 0} new/changed items.`)
+        await Promise.all([fetchGDriveShares(), fetchGDriveQueue()])
+      }
+    } catch (err: any) {
+      toast.error('gDrive reconciliation failed: ' + err.message)
+    } finally {
+      setReconcilingId(null)
+    }
+  }
+
+  async function handleRetryQueue(target: 'peer' | 'gdrive' = 'peer') {
+    const endpoint =
+      target === 'gdrive' ? `${apiBase}/admin/gdrive/queue/retry` : `${apiBase}/admin/federation/queue/retry-failed`
+    try {
+      const res = await authFetch(endpoint, { method: 'POST' })
+      if (res.ok) {
+        toast.success(`Retrying failed ${target === 'gdrive' ? 'gDrive' : 'replication'} tasks.`)
+        await (target === 'gdrive' ? fetchGDriveQueue() : fetchQueue())
       }
     } catch (err: any) {
       toast.error('Retry failed: ' + err.message)
     }
   }
 
-  async function handleClearCompleted() {
+  async function handleClearCompleted(target: 'peer' | 'gdrive' = 'peer') {
+    const endpoint =
+      target === 'gdrive' ? `${apiBase}/admin/gdrive/queue/completed` : `${apiBase}/admin/federation/queue/completed`
     try {
-      const res = await authFetch(`${apiBase}/admin/federation/queue/completed`, { method: 'DELETE' })
+      const res = await authFetch(endpoint, { method: 'DELETE' })
       if (res.ok) {
         toast.success('Completed tasks pruned.')
-        await fetchQueue()
+        await (target === 'gdrive' ? fetchGDriveQueue() : fetchQueue())
       }
     } catch (err: any) {
       toast.error('Clear failed: ' + err.message)
@@ -245,10 +349,12 @@ export function useFederationData({
   }
 
   return {
-    peers, shares, queue, queuePage, setQueuePage, queueLimit, setQueueLimit,
-    queueStatus, setQueueStatus, queueMeta, localBuckets, loading, pingingId,
-    reconcilingId, pendingDelete, setPendingDelete, loadData, scheduleStreamRefresh,
-    handlePingPeer, handleToggleShare, executePendingDelete, handleReconcile,
-    handleRetryQueue, handleClearCompleted,
+    peers, shares, gdriveShares, gdriveOverview,
+    queue, queuePage, setQueuePage, queueLimit, setQueueLimit, queueStatus, setQueueStatus, queueMeta,
+    gdriveQueue, gdriveQueuePage, setGDriveQueuePage, gdriveQueueLimit, setGDriveQueueLimit,
+    gdriveQueueStatus, setGDriveQueueStatus, gdriveQueueMeta,
+    localBuckets, loading, pingingId, reconcilingId, pendingDelete, setPendingDelete,
+    loadData, scheduleStreamRefresh, handlePingPeer, handleToggleShare, handleToggleGDriveShare,
+    executePendingDelete, handleReconcile, handleReconcileGDrive, handleRetryQueue, handleClearCompleted,
   }
 }

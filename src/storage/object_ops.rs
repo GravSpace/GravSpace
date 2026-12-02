@@ -406,6 +406,10 @@ impl FileStorage {
                     .notify_federation_change(bucket, key, "DELETE", vid, None, 0)
                     .await;
             }
+            crate::gdrive::sync_service::notify_gdrive_bucket_change(
+                self, bucket, key, "DELETE", 0, None,
+            )
+            .await;
         }
 
         Ok(())

@@ -30,6 +30,7 @@ import {
 import type { BucketInfo } from '../../routes/admin/buckets/$bucket'
 import { BucketHeaderFederationBadge } from './FederationBadge'
 import type { CrossServerShare } from '../federation/federationTypes'
+import type { GDriveBucketShare } from '../gdrive/gdriveTypes'
 import type { InboundFederationBinding } from './federationBadgeTypes'
 
 interface Props {
@@ -39,6 +40,7 @@ interface Props {
   bucketInfo: BucketInfo | null
   shares?: CrossServerShare[]
   inboundShares?: InboundFederationBinding[]
+  gdriveShares?: GDriveBucketShare[]
   onDismissInbound?: (id: number) => void
   searchQuery: string
   onSearchChange: (q: string) => void
@@ -71,6 +73,7 @@ export function BucketHeader({
   bucketInfo,
   shares,
   inboundShares,
+  gdriveShares,
   onDismissInbound,
   searchQuery,
   onSearchChange,
@@ -136,6 +139,7 @@ export function BucketHeader({
           bucketName={bucketName}
           shares={shares}
           inboundShares={inboundShares}
+          gdriveShares={gdriveShares}
           onDismissInbound={onDismissInbound}
         />
         {bucketInfo?.VersioningEnabled && (

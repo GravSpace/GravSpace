@@ -1,140 +1,340 @@
-import { useState } from 'react'
-import { Shield } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { Check, CheckCircle2, Copy, Shield, XCircle } from 'lucide-react'
 import { toast } from 'sonner'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../ui/dialog'
-import { Button } from '../ui/button'
-import { Label } from '../ui/label'
 import { Badge } from '../ui/badge'
+import { Button } from '../ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../ui/dialog'
+import { Input } from '../ui/input'
+import { Label } from '../ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../ui/select'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs'
+import { Textarea } from '../ui/textarea'
+import { formatPolicyDocument, parsePolicyRecord } from '../policy/policyUtils'
 import type { Policy } from './userTypes'
 
 interface Props {
   open: boolean
+  onClose: () => void
   targetUser: string
   templates: Policy[]
-  onClose: () => void
-  onAttachTemplate: (templateName: string) => Promise<void>
-  onAttachInline: (policy: any) => Promise<void>
+  onAttachTemplate: (templateName: string) => void
+  onAttachInline: (policy: any) => void
 }
+
+const INLINE_TEMPLATE = JSON.stringify(
+  {
+    Version: '2012-10-17',
+    Statement: [
+      {
+        Effect: 'Allow',
+        Action: ['admin:stats', 'admin:audit'],
+        Resource: ['*'],
+      },
+    ],
+  },
+  null,
+  2,
+)
 
 export function AttachPolicyDialog({
   open,
+  onClose,
   targetUser,
   templates,
-  onClose,
   onAttachTemplate,
   onAttachInline,
 }: Props) {
-  const [attachMode, setAttachMode] = useState<'template' | 'inline'>('template')
+  const [tab, setTab] = useState<'template' | 'inline'>('template')
   const [selectedTemplate, setSelectedTemplate] = useState('')
-  const [inlinePolicyJson, setInlinePolicyJson] = useState(
-    JSON.stringify(
-      {
-        name: 'ReadOnlyAccess',
-        version: '2012-10-17',
-        statement: [{ effect: 'Allow', action: ['s3:GetObject', 's3:ListBucket'], resource: ['arn:aws:s3:::*'] }],
-      },
-      null,
-      2,
-    ),
+  const [inlineName, setInlineName] = useState('')
+  const [inlineJson, setInlineJson] = useState(INLINE_TEMPLATE)
+  const [copied, setCopied] = useState(false)
+
+  useEffect(() => {
+    if (!open) return
+    if (templates.length > 0 && !templates.some((t) => t.name === selectedTemplate)) {
+      setSelectedTemplate(templates[0].name)
+    }
+  }, [open, templates, selectedTemplate])
+
+  const selectedRaw = useMemo(
+    () => templates.find((t) => t.name === selectedTemplate) ?? null,
+    [templates, selectedTemplate],
+  )
+  const selectedPolicy = useMemo(
+    () => (selectedRaw ? parsePolicyRecord(selectedRaw) : null),
+    [selectedRaw],
+  )
+  const formattedJson = useMemo(
+    () => (selectedRaw ? formatPolicyDocument(selectedRaw) : ''),
+    [selectedRaw],
   )
 
-  async function handleAttach() {
-    if (attachMode === 'template') {
-      if (!selectedTemplate) return
-      await onAttachTemplate(selectedTemplate)
-    } else {
-      try {
-        const policy = JSON.parse(inlinePolicyJson)
-        await onAttachInline(policy)
-      } catch (e: any) {
-        toast.error(`Invalid JSON: ${e.message}`)
+  const inlineJsonError = useMemo(() => {
+    if (!inlineJson.trim()) return 'Policy JSON is required.'
+    try {
+      const parsed = JSON.parse(inlineJson)
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        return 'Policy document must be a JSON object.'
+      }
+      const stmts = parsed.Statement ?? parsed.statement
+      if (!Array.isArray(stmts) || stmts.length === 0) {
+        return 'Include a non-empty Statement array.'
+      }
+      return null
+    } catch (e: any) {
+      return e?.message || 'Invalid JSON syntax.'
+    }
+  }, [inlineJson])
+
+  function handleFormatInline() {
+    try {
+      const parsed = JSON.parse(inlineJson)
+      setInlineJson(JSON.stringify(parsed, null, 2))
+    } catch {
+      toast.error('Fix JSON syntax errors before formatting.')
+    }
+  }
+
+  function handleCopyPreview() {
+    if (!formattedJson) return
+    navigator.clipboard.writeText(formattedJson)
+    setCopied(true)
+    toast.success('Policy JSON copied.')
+    setTimeout(() => setCopied(false), 1800)
+  }
+
+  function handleSubmit() {
+    if (tab === 'template') {
+      if (!selectedTemplate) {
+        toast.error('Select a policy template.')
         return
       }
+      onAttachTemplate(selectedTemplate)
+      onClose()
+      return
     }
+
+    const name = inlineName.trim()
+    if (!name) {
+      toast.error('Policy name is required.')
+      return
+    }
+    if (inlineJsonError) {
+      toast.error(inlineJsonError)
+      return
+    }
+
+    const parsed = JSON.parse(inlineJson)
+    onAttachInline({ name, ...parsed })
     onClose()
   }
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose() }}>
-      <DialogContent className="sm:max-w-2xl">
-        <DialogHeader>
-          <div className="h-10 w-10 rounded-full bg-indigo-500/10 flex items-center justify-center mb-4">
-            <Shield className="w-5 h-5 text-indigo-600" />
+      <DialogContent className="sm:max-w-xl p-0 gap-0 flex flex-col max-h-[88dvh]">
+        <DialogHeader className="px-5 py-4 border-b bg-muted/20 shrink-0 flex flex-row items-center gap-3 text-left">
+          <div className="w-9 h-9 rounded-lg bg-muted border flex items-center justify-center shrink-0">
+            <Shield className="w-4 h-4 text-muted-foreground" />
           </div>
-          <DialogTitle>Attach Policy</DialogTitle>
-          <DialogDescription>
-            Attach security policy to <strong>{targetUser}</strong>.
-          </DialogDescription>
+          <div className="min-w-0 flex-1">
+            <DialogTitle className="text-base font-semibold tracking-tight">Attach policy</DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground mt-0.5 truncate">
+              Grant storage or console permissions to <span className="font-medium text-foreground">{targetUser}</span>.
+            </DialogDescription>
+          </div>
         </DialogHeader>
-        <div className="space-y-4 py-2">
-          <div className="flex gap-2 p-1 bg-muted rounded-lg">
-            <button
-              onClick={() => setAttachMode('template')}
-              className={`flex-1 px-3 py-2 rounded-md text-xs font-bold uppercase tracking-wider transition-all ${
-                attachMode === 'template' ? 'bg-background shadow-xs' : 'hover:bg-background/50'
-              }`}
-            >
-              Global Template
-            </button>
-            <button
-              onClick={() => setAttachMode('inline')}
-              className={`flex-1 px-3 py-2 rounded-md text-xs font-bold uppercase tracking-wider transition-all ${
-                attachMode === 'inline' ? 'bg-background shadow-xs' : 'hover:bg-background/50'
-              }`}
-            >
-              Inline Policy
-            </button>
-          </div>
 
-          {attachMode === 'template' ? (
-            <div className="space-y-2">
-              <Label className="text-xs font-bold uppercase tracking-wider opacity-70">Select Template</Label>
-              <select
-                value={selectedTemplate}
-                onChange={(e) => setSelectedTemplate(e.target.value)}
-                className="w-full h-10 rounded-md border border-slate-200 dark:border-slate-800 bg-background px-3 text-sm focus:ring-2 focus:ring-primary"
-              >
-                <option value="" disabled>Choose a template...</option>
-                {templates.map((t) => (
-                  <option key={t.name} value={t.name}>{t.name}</option>
-                ))}
-              </select>
-              {selectedTemplate && (
-                <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-2">Preview</div>
-                  <pre className="text-[10px] font-mono text-slate-600 dark:text-slate-400 overflow-auto max-h-32">
-                    {JSON.stringify(templates.find((t) => t.name === selectedTemplate), null, 2)}
-                  </pre>
+        <div className="flex-1 min-w-0 overflow-y-auto px-5 py-4 space-y-4">
+          <Tabs value={tab} onValueChange={(v) => setTab(v as 'template' | 'inline')} className="min-w-0">
+            <TabsList className="grid w-full grid-cols-2">
+              <TabsTrigger value="template">Global template</TabsTrigger>
+              <TabsTrigger value="inline">Inline policy</TabsTrigger>
+            </TabsList>
+
+            <TabsContent value="template" className="space-y-4 mt-4 min-w-0">
+              <div className="space-y-1.5 min-w-0">
+                <Label htmlFor="attach-policy-template" className="text-xs font-medium">
+                  Template
+                </Label>
+                {templates.length > 0 ? (
+                  <Select value={selectedTemplate} onValueChange={setSelectedTemplate}>
+                    <SelectTrigger id="attach-policy-template" className="w-full min-w-0 font-mono text-xs">
+                      <SelectValue placeholder="Choose a template" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {templates.map((t) => (
+                        <SelectItem key={t.name} value={t.name} className="font-mono text-xs">
+                          {t.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : (
+                  <div className="rounded-lg border border-dashed px-3 py-4 text-xs text-muted-foreground text-center">
+                    No global policy templates available. Create one under Security Policies or switch to Inline policy.
+                  </div>
+                )}
+              </div>
+
+              {selectedPolicy && (
+                <div className="space-y-3 min-w-0">
+                  <div className="rounded-lg border bg-muted/25 p-3 space-y-2.5 min-w-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-foreground">Effective statements</span>
+                      <span className="text-[11px] font-mono text-muted-foreground">
+                        Version {selectedPolicy.version || '2012-10-17'}
+                      </span>
+                    </div>
+                    {selectedPolicy.statement.length > 0 ? (
+                      <div className="space-y-2 min-w-0">
+                        {selectedPolicy.statement.map((stmt, idx) => {
+                          const isAllow = stmt.effect === 'Allow'
+                          return (
+                            <div
+                              key={idx}
+                              className="rounded-md border bg-background p-2.5 space-y-2 min-w-0"
+                            >
+                              <div className="flex items-center justify-between gap-2 min-w-0">
+                                <Badge
+                                  variant="outline"
+                                  className={
+                                    isAllow
+                                      ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 gap-1'
+                                      : 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-400 gap-1'
+                                  }
+                                >
+                                  {isAllow ? <CheckCircle2 className="w-3 h-3" /> : <XCircle className="w-3 h-3" />}
+                                  {stmt.effect}
+                                </Badge>
+                                <span className="text-[11px] font-mono text-muted-foreground truncate">
+                                  Resource: <span className="text-foreground">{stmt.resource}</span>
+                                </span>
+                              </div>
+                              <div className="flex flex-wrap gap-1 min-w-0">
+                                {stmt.action.map((act) => (
+                                  <code
+                                    key={act}
+                                    className="rounded border bg-muted/50 px-1.5 py-0.5 text-[11px] font-mono text-foreground"
+                                  >
+                                    {act}
+                                  </code>
+                                ))}
+                              </div>
+                            </div>
+                          )
+                        })}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-muted-foreground">No permission statements defined.</p>
+                    )}
+                  </div>
+
+                  <div className="space-y-1.5 min-w-0">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-medium text-muted-foreground">Policy document</span>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-7 px-2 text-xs gap-1"
+                        onClick={handleCopyPreview}
+                      >
+                        {copied ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
+                        {copied ? 'Copied' : 'Copy JSON'}
+                      </Button>
+                    </div>
+                    <pre className="w-full min-w-0 max-h-44 overflow-auto rounded-lg border bg-muted/40 p-3 font-mono text-[11px] leading-relaxed text-foreground">
+                      {formattedJson}
+                    </pre>
+                  </div>
                 </div>
               )}
-            </div>
-          ) : (
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <Label className="text-xs font-bold uppercase tracking-wider opacity-70">JSON Document</Label>
-                <Badge variant="outline" className="font-mono text-[9px] h-4">2012-10-17</Badge>
-              </div>
-              <textarea
-                value={inlinePolicyJson}
-                onChange={(e) => setInlinePolicyJson(e.target.value)}
-                rows={12}
-                className="w-full font-mono text-[11px] bg-slate-950 text-emerald-400 border-0 ring-1 ring-slate-800 focus:ring-primary focus:outline-none rounded-lg p-4 resize-none leading-relaxed"
-                spellCheck={false}
-              />
-            </div>
-          )}
+            </TabsContent>
 
-          <div className="flex justify-end gap-2 pt-2">
-            <Button variant="outline" onClick={onClose}>Discard</Button>
-            <Button
-              className="bg-indigo-600 hover:bg-indigo-700"
-              onClick={handleAttach}
-              disabled={attachMode === 'template' && !selectedTemplate}
-            >
-              Sync Permissions
-            </Button>
-          </div>
+            <TabsContent value="inline" className="space-y-3.5 mt-4 min-w-0">
+              <div className="space-y-1.5">
+                <Label htmlFor="inline-policy-name" className="text-xs font-medium">
+                  Policy name
+                </Label>
+                <Input
+                  id="inline-policy-name"
+                  value={inlineName}
+                  onChange={(e) => setInlineName(e.target.value)}
+                  placeholder="e.g. stats-reader"
+                  className="font-mono text-xs"
+                />
+              </div>
+
+              <div className="space-y-1.5 min-w-0">
+                <div className="flex items-center justify-between gap-2">
+                  <Label htmlFor="inline-policy-json" className="text-xs font-medium">
+                    JSON policy document
+                  </Label>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 px-2 text-xs"
+                    onClick={handleFormatInline}
+                  >
+                    Format JSON
+                  </Button>
+                </div>
+                <Textarea
+                  id="inline-policy-json"
+                  value={inlineJson}
+                  onChange={(e) => setInlineJson(e.target.value)}
+                  rows={10}
+                  spellCheck={false}
+                  className="w-full min-w-0 font-mono text-xs bg-muted/40 leading-relaxed resize-y"
+                />
+                {inlineJsonError ? (
+                  <p className="text-xs text-destructive flex items-center gap-1.5">
+                    <XCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>{inlineJsonError}</span>
+                  </p>
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    Supports <code className="font-mono">s3:*</code> bucket actions and{' '}
+                    <code className="font-mono">admin:*</code> / <code className="font-mono">admin:stats</code> console actions.
+                  </p>
+                )}
+              </div>
+            </TabsContent>
+          </Tabs>
         </div>
+
+        <DialogFooter className="px-5 py-3.5 border-t bg-muted/10 shrink-0 sm:justify-between">
+          <Button type="button" variant="outline" size="sm" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            onClick={handleSubmit}
+            disabled={
+              tab === 'template'
+                ? !selectedTemplate
+                : !inlineName.trim() || Boolean(inlineJsonError)
+            }
+          >
+            Attach policy
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   )

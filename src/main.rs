@@ -10,6 +10,7 @@ mod config;
 mod crypto;
 mod db;
 mod error;
+mod gdrive;
 mod health;
 mod metrics;
 mod s3;
@@ -56,6 +57,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let db = Database::open_turso(&config.database_url).await?;
     let vault_db = Database::open_vault(&config.vault_database_url).await?;
     let federation_db = Database::open_federation(&config.federation_database_url).await?;
+    let gdrive_db = Database::open_gdrive(&config.gdrive_database_url).await?;
     db::migration::migrate_legacy_domains(&db, &vault_db, &federation_db).await?;
 
     // Seed initial admin user if not present (never overwrite existing admin password)
@@ -82,12 +84,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         // Ensure anonymous user exists in users table for public policies
         let _ = db::users::upsert_user(&conn, "anonymous", "").await;
 
-        // Seed AdministratorAccess policy
+        // Seed AdministratorAccess policy (full S3 + admin console access)
         let admin_policy = serde_json::json!({
             "Version": "2012-10-17",
             "Statement": [{
                 "Effect": "Allow",
-                "Action": ["s3:*"],
+                "Action": ["s3:*", "admin:*"],
                 "Resource": ["*"]
             }]
         });
@@ -95,6 +97,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             &conn,
             "AdministratorAccess",
             &serde_json::to_string(&admin_policy).unwrap_or_default(),
+        )
+        .await;
+
+        // Seed read-only telemetry & audit viewer template for non-root console users
+        let analytics_policy = serde_json::json!({
+            "Version": "2012-10-17",
+            "Statement": [{
+                "Effect": "Allow",
+                "Action": ["admin:stats", "admin:audit"],
+                "Resource": ["*"]
+            }]
+        });
+        let _ = db::policies::upsert_global_policy(
+            &conn,
+            "AdminAnalyticsReadOnly",
+            &serde_json::to_string(&analytics_policy).unwrap_or_default(),
         )
         .await;
     }
@@ -118,7 +136,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         cache,
         config.clone(),
         Some(audit_logger.clone()),
-    ).with_dispatcher(dispatcher.clone());
+    )
+    .with_dispatcher(dispatcher.clone())
+    .with_gdrive_db(gdrive_db.clone());
 
     // Start background workers
     workers::start_workers(storage.clone(), db.clone(), config.clone(), dispatcher.clone());

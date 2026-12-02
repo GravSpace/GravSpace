@@ -1,22 +1,7 @@
 import { useState, useMemo } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import {
-  Folder,
-  File,
-  Image,
-  Music,
-  Video,
-  FileText,
-  Download,
-  Share2,
-  Tag,
-  Lock,
-  Clock,
-  Trash2,
-  MoreHorizontal,
-  ChevronUp,
-  Network,
-} from 'lucide-react'
+import { Folder, File, Download, Share2, Tag, Lock, Clock, Trash2, MoreHorizontal, ChevronUp, Network, UploadCloud } from 'lucide-react'
+import { formatSize, formatDate, getFileIcon, isPreviewable, getDisplayName } from './bucketTableHelpers'
 import {
   Table,
   TableBody,
@@ -40,61 +25,9 @@ import { useBatchOperations } from './useBatchOperations'
 import { BulkActionsBar } from './BulkActionsBar'
 import { BulkDeleteDialog } from './BulkDeleteDialog'
 import type { CrossServerShare } from '../federation/federationTypes'
+import type { GDriveBucketShare } from '../gdrive/gdriveTypes'
 import type { InboundFederationBinding } from './federationBadgeTypes'
 import type { S3Object, BucketInfo } from '../../routes/admin/buckets/$bucket'
-
-function formatSize(bytes: number): string {
-  if (!bytes || bytes === 0) return '0 B'
-  const k = 1024
-  const sizes = ['B', 'KB', 'MB', 'GB', 'TB']
-  const i = Math.floor(Math.log(bytes) / Math.log(k))
-  return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i]
-}
-
-function formatDate(d?: string): string {
-  if (!d) return '—'
-  const date = new Date(d)
-  if (isNaN(date.getTime())) return '—'
-  return date.toLocaleString(undefined, {
-    year: 'numeric',
-    month: 'short',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
-}
-
-function getFileIcon(key: string) {
-  const ext = key.split('.').pop()?.toLowerCase() || ''
-  if (['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'bmp', 'ico'].includes(ext))
-    return <Image className="w-4 h-4 text-pink-500" />
-  if (['mp3', 'wav', 'flac', 'ogg', 'aac', 'm4a'].includes(ext))
-    return <Music className="w-4 h-4 text-violet-500" />
-  if (['mp4', 'webm', 'ogg', 'mov', 'avi', 'mkv'].includes(ext))
-    return <Video className="w-4 h-4 text-amber-500" />
-  if (ext === 'pdf')
-    return <FileText className="w-4 h-4 text-red-500" />
-  if (['txt', 'md', 'json', 'csv', 'xml', 'yml', 'yaml', 'log', 'sh', 'py', 'js', 'ts', 'jsx', 'tsx', 'go', 'rs', 'sql'].includes(ext))
-    return <FileText className="w-4 h-4 text-sky-500" />
-  return <File className="w-4 h-4 text-slate-400" />
-}
-
-function isPreviewable(key: string): boolean {
-  const ext = key.split('.').pop()?.toLowerCase() || ''
-  return [
-    'jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'bmp', 'ico',
-    'mp3', 'wav', 'flac', 'ogg', 'aac', 'm4a',
-    'mp4', 'webm', 'mov',
-    'pdf',
-    'txt', 'md', 'json', 'csv', 'xml', 'log', 'yaml', 'yml',
-    'html', 'css', 'js', 'ts', 'jsx', 'tsx', 'py', 'go', 'sh', 'sql', 'rs'
-  ].includes(ext)
-}
-
-function getDisplayName(key: string, prefix: string) {
-  const relative = key.startsWith(prefix) ? key.slice(prefix.length) : key
-  return relative.split('/').filter(Boolean).at(-1) || relative
-}
 
 interface Props {
   bucketName: string
@@ -119,9 +52,11 @@ interface Props {
   bucketInfo: BucketInfo | null
   shares?: CrossServerShare[]
   inboundShares?: InboundFederationBinding[]
+  gdriveShares?: GDriveBucketShare[]
   onDismissInbound?: (id: number) => void
   showVersions?: boolean
   onRefresh?: () => void
+  onShareToGDrive?: (prefixOrKey: string) => void
 }
 
 export function BucketObjectTable({
@@ -147,9 +82,11 @@ export function BucketObjectTable({
   bucketInfo,
   shares,
   inboundShares,
+  gdriveShares,
   onDismissInbound,
   showVersions = false,
   onRefresh,
+  onShareToGDrive,
 }: Props) {
   const navigate = useNavigate()
   const folders = items.filter((i) => typeof i === 'string') as string[]
@@ -263,6 +200,7 @@ export function BucketObjectTable({
                       folderPrefix={prefix}
                       shares={shares}
                       inboundShares={inboundShares}
+                      gdriveShares={gdriveShares}
                       onDismissInbound={onDismissInbound}
                     />
                     {pub && (
@@ -288,6 +226,11 @@ export function BucketObjectTable({
                       <DropdownMenuItem onClick={() => navigate({ to: '/admin/federation' })}>
                         <Network className="w-4 h-4 mr-2 text-sky-500" /> View in Federation & Sync
                       </DropdownMenuItem>
+                      {onShareToGDrive && (
+                        <DropdownMenuItem onClick={() => onShareToGDrive(prefix)}>
+                          <UploadCloud className="w-4 h-4 mr-2" /> Share Folder to gDrive
+                        </DropdownMenuItem>
+                      )}
                       <DropdownMenuSeparator />
                       <DropdownMenuItem
                         onClick={() => onDelete(prefix)}
@@ -410,6 +353,11 @@ export function BucketObjectTable({
                       {!isDir && (
                         <DropdownMenuItem onClick={() => onShare(obj)}>
                           <Share2 className="w-4 h-4 mr-2" /> Share / Presign
+                        </DropdownMenuItem>
+                      )}
+                      {!isDir && onShareToGDrive && (
+                        <DropdownMenuItem onClick={() => onShareToGDrive(obj.Key)}>
+                          <UploadCloud className="w-4 h-4 mr-2" /> Share to gDrive
                         </DropdownMenuItem>
                       )}
                       <DropdownMenuItem onClick={() => onTogglePublic(obj.Key)}>

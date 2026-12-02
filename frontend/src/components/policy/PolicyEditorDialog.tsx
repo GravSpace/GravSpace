@@ -1,18 +1,32 @@
-import { useState, useMemo } from 'react'
-import { Plus, Trash2, Copy, CheckCircle2, XCircle, Sparkles, Code2, Lock, Shield } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { Check, CheckCircle2, Code2, Copy, Lock, Plus, Shield, Sparkles, Trash2, XCircle } from 'lucide-react'
 import { toast } from 'sonner'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../ui/dialog'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs'
+import { Badge } from '../ui/badge'
 import { Button } from '../ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../ui/dialog'
 import { Input } from '../ui/input'
 import { Label } from '../ui/label'
-import { Badge } from '../ui/badge'
 import {
-  type Statement,
-  type Policy,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../ui/select'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs'
+import { Textarea } from '../ui/textarea'
+import {
   ACTION_GROUPS,
   PRESETS,
-  COLOR_MAP,
+  type Policy,
+  type Statement,
   buildPolicyJson,
   defaultStatement,
 } from './policyTypes'
@@ -32,7 +46,10 @@ export function PolicyEditorDialog({ open, onClose, buckets, onCreated }: Props)
   const [jsonError, setJsonError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
-  const liveJson = useMemo(() => buildPolicyJson(policyName || 'PolicyName', statements), [policyName, statements])
+  const liveJson = useMemo(
+    () => buildPolicyJson(policyName || 'PolicyName', statements),
+    [policyName, statements],
+  )
 
   function handleTabChange(val: string) {
     if (val === 'json') {
@@ -47,7 +64,10 @@ export function PolicyEditorDialog({ open, onClose, buckets, onCreated }: Props)
       prev.map((s, i) => {
         if (i !== stmtIdx) return s
         const has = s.action.includes(actionId)
-        return { ...s, action: has ? s.action.filter((a) => a !== actionId) : [...s.action, actionId] }
+        const nextActions = has ? s.action.filter((a) => a !== actionId) : [...s.action, actionId]
+        const usesAdmin = nextActions.some((a) => a.startsWith('admin:'))
+        const nextResource = usesAdmin && s.resource === 'arn:aws:s3:::*' ? '*' : s.resource
+        return { ...s, action: nextActions, resource: nextResource }
       }),
     )
   }
@@ -61,7 +81,8 @@ export function PolicyEditorDialog({ open, onClose, buckets, onCreated }: Props)
   }
 
   function applyPreset(preset: (typeof PRESETS)[0]) {
-    setStatements([{ effect: 'Allow', action: preset.actions, resource: 'arn:aws:s3:::*' }])
+    const usesAdmin = preset.actions.some((a) => a.startsWith('admin:'))
+    setStatements([{ effect: 'Allow', action: preset.actions, resource: usesAdmin ? '*' : 'arn:aws:s3:::*' }])
   }
 
   function resetDialog() {
@@ -95,74 +116,84 @@ export function PolicyEditorDialog({ open, onClose, buckets, onCreated }: Props)
     }
   }
 
+  const totalActions = statements.reduce((acc, s) => acc + s.action.length, 0)
+
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) resetDialog() }}>
-      <DialogContent className="sm:max-w-3xl max-h-[90vh] flex flex-col p-0 gap-0 overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xl bg-card">
-        <DialogHeader className="px-4 sm:px-6 py-4 border-b border-border/50 shrink-0 bg-muted/20 flex flex-row items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center shrink-0">
-            <Shield className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
+      <DialogContent className="sm:max-w-3xl max-h-[90dvh] flex flex-col p-0 gap-0">
+        <DialogHeader className="px-5 py-4 border-b shrink-0 bg-muted/20 flex flex-row items-center gap-3 text-left">
+          <div className="w-9 h-9 rounded-lg bg-muted border flex items-center justify-center shrink-0">
+            <Shield className="w-4 h-4 text-muted-foreground" />
           </div>
-          <div>
-            <DialogTitle className="text-base font-semibold tracking-tight">Create Security Policy</DialogTitle>
+          <div className="min-w-0">
+            <DialogTitle className="text-base font-semibold tracking-tight">Create security policy</DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground mt-0.5">
-              Define access rules using the visual builder or raw JSON document.
+              Define storage and admin console permissions visually or in JSON.
             </DialogDescription>
           </div>
         </DialogHeader>
 
-        <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 space-y-4">
+        <div className="flex-1 min-w-0 overflow-y-auto px-5 py-4 space-y-4">
           <div className="space-y-1.5">
-            <Label className="text-xs font-semibold">Policy Name</Label>
+            <Label htmlFor="new-policy-name" className="text-xs font-medium">
+              Policy name
+            </Label>
             <Input
+              id="new-policy-name"
               value={policyName}
               onChange={(e) => setPolicyName(e.target.value)}
-              placeholder="e.g. read-only-public-bucket"
-              className="h-9 font-mono text-xs"
+              placeholder="e.g. stats-and-audit-reader"
+              className="font-mono text-xs"
             />
           </div>
 
-          <Tabs defaultValue="builder" onValueChange={handleTabChange}>
-            <TabsList className="w-full grid grid-cols-2 h-9">
-              <TabsTrigger value="builder" className="text-xs gap-1.5">
-                <Sparkles className="w-3.5 h-3.5" /> Visual Builder
+          <Tabs value={jsonMode ? 'json' : 'builder'} onValueChange={handleTabChange} className="min-w-0">
+            <TabsList className="w-full grid grid-cols-2">
+              <TabsTrigger value="builder" className="gap-1.5">
+                <Sparkles className="w-3.5 h-3.5" /> Visual builder
               </TabsTrigger>
-              <TabsTrigger value="json" className="text-xs gap-1.5">
-                <Code2 className="w-3.5 h-3.5" /> JSON Editor
+              <TabsTrigger value="json" className="gap-1.5">
+                <Code2 className="w-3.5 h-3.5" /> JSON editor
               </TabsTrigger>
             </TabsList>
 
-            <TabsContent value="builder" className="space-y-4 mt-3">
-              <div>
-                <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground mb-2">Quick Presets</p>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <TabsContent value="builder" className="space-y-4 mt-4 min-w-0">
+              <div className="space-y-2 min-w-0">
+                <span className="text-xs font-medium text-muted-foreground block">Quick presets</span>
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                   {PRESETS.map((preset) => {
-                    const c = COLOR_MAP[preset.color]
                     const Icon = preset.icon
                     return (
                       <button
+                        type="button"
                         key={preset.name}
                         onClick={() => applyPreset(preset)}
-                        className={`flex flex-col items-center gap-1.5 p-3 rounded-xl border text-center transition-all duration-200 hover:scale-[1.02] active:scale-[0.98] ${c.bg} ${c.border}`}
+                        className="flex flex-col items-start gap-1 p-2.5 rounded-lg border bg-card hover:bg-muted/50 text-left transition-colors cursor-pointer min-w-0"
                       >
-                        <Icon className={`w-4 h-4 ${c.text}`} />
-                        <span className={`text-[10px] font-bold leading-none ${c.text}`}>{preset.name}</span>
-                        <span className="text-[9px] text-muted-foreground leading-tight opacity-70">{preset.description}</span>
+                        <div className="flex items-center gap-1.5 text-foreground">
+                          <Icon className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                          <span className="text-xs font-medium truncate">{preset.name}</span>
+                        </div>
+                        <span className="text-[11px] text-muted-foreground leading-snug line-clamp-2">
+                          {preset.description}
+                        </span>
                       </button>
                     )
                   })}
                 </div>
               </div>
 
-              <div className="space-y-3 max-h-[36vh] overflow-y-auto pr-1">
+              <div className="space-y-3 min-w-0">
                 {statements.map((stmt, stmtIdx) => (
-                  <div key={stmtIdx} className="rounded-xl border border-slate-200 dark:border-slate-800 bg-card p-3.5 sm:p-4 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-slate-700 dark:text-slate-300">Statement #{stmtIdx + 1}</span>
+                  <div key={stmtIdx} className="rounded-lg border bg-muted/20 p-3.5 space-y-3 min-w-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-foreground">Statement #{stmtIdx + 1}</span>
                       {statements.length > 1 && (
                         <Button
+                          type="button"
                           variant="ghost"
                           size="sm"
-                          className="h-6 text-[10px] text-destructive hover:bg-destructive/10 px-2"
+                          className="h-7 text-xs text-destructive hover:bg-destructive/10 px-2"
                           onClick={() => setStatements((prev) => prev.filter((_, i) => i !== stmtIdx))}
                         >
                           <Trash2 className="w-3 h-3 mr-1" /> Remove
@@ -170,114 +201,148 @@ export function PolicyEditorDialog({ open, onClose, buckets, onCreated }: Props)
                       )}
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
                       <div className="space-y-1.5">
-                        <Label className="text-[10px] font-bold uppercase tracking-wider opacity-70">Effect</Label>
+                        <Label className="text-xs font-medium text-muted-foreground">Effect</Label>
                         <div className="flex gap-1.5">
                           <button
+                            type="button"
                             onClick={() => setEffect(stmtIdx, 'Allow')}
-                            className={`flex-1 h-8 rounded-lg border text-[11px] font-bold transition-all ${
+                            className={`flex-1 h-9 rounded-md border text-xs font-medium transition-colors cursor-pointer flex items-center justify-center gap-1.5 ${
                               stmt.effect === 'Allow'
-                                ? 'bg-emerald-500 border-emerald-500 text-white shadow-sm shadow-emerald-500/20'
-                                : 'border-slate-200 dark:border-slate-700 hover:border-emerald-400 text-muted-foreground'
+                                ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+                                : 'bg-background hover:bg-muted text-muted-foreground'
                             }`}
                           >
-                            <CheckCircle2 className="w-3 h-3 inline mr-1" />Allow
+                            <CheckCircle2 className="w-3.5 h-3.5" /> Allow
                           </button>
                           <button
+                            type="button"
                             onClick={() => setEffect(stmtIdx, 'Deny')}
-                            className={`flex-1 h-8 rounded-lg border text-[11px] font-bold transition-all ${
+                            className={`flex-1 h-9 rounded-md border text-xs font-medium transition-colors cursor-pointer flex items-center justify-center gap-1.5 ${
                               stmt.effect === 'Deny'
-                                ? 'bg-red-500 border-red-500 text-white shadow-sm shadow-red-500/20'
-                                : 'border-slate-200 dark:border-slate-700 hover:border-red-400 text-muted-foreground'
+                                ? 'border-rose-500/40 bg-rose-500/15 text-rose-700 dark:text-rose-400'
+                                : 'bg-background hover:bg-muted text-muted-foreground'
                             }`}
                           >
-                            <XCircle className="w-3 h-3 inline mr-1" />Deny
+                            <XCircle className="w-3.5 h-3.5" /> Deny
                           </button>
                         </div>
                       </div>
 
-                      <div className="space-y-1.5">
-                        <Label className="text-[10px] font-bold uppercase tracking-wider opacity-70">Resource Target</Label>
-                        <div className="flex gap-1.5">
-                          <select
-                            onChange={(e) => {
-                              const val = e.target.value
-                              if (val === '*') setResource(stmtIdx, 'arn:aws:s3:::*')
+                      <div className="space-y-1.5 min-w-0">
+                        <Label className="text-xs font-medium text-muted-foreground">Resource target</Label>
+                        <div className="flex gap-1.5 min-w-0">
+                          <Select
+                            onValueChange={(val) => {
+                              if (val === '*') setResource(stmtIdx, '*')
                               else if (val) setResource(stmtIdx, `arn:aws:s3:::${val}/*`)
                             }}
-                            className="h-8 rounded-md border border-slate-200 dark:border-slate-800 bg-background px-2 text-[10px] w-28 shrink-0 focus:outline-none"
                           >
-                            <option value="*">All Buckets</option>
-                            {buckets.map((b) => (
-                              <option key={b} value={b}>{b}</option>
-                            ))}
-                          </select>
+                            <SelectTrigger className="w-32 shrink-0 text-xs">
+                              <SelectValue placeholder="Scope" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="*" className="text-xs">All (*)</SelectItem>
+                              {buckets.map((b) => (
+                                <SelectItem key={b} value={b} className="text-xs font-mono">
+                                  {b}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
                           <Input
                             value={stmt.resource}
                             onChange={(e) => setResource(stmtIdx, e.target.value)}
-                            placeholder="arn:aws:s3:::*"
-                            className="h-8 text-xs font-mono flex-1"
+                            placeholder="*"
+                            className="text-xs font-mono flex-1 min-w-0"
                           />
                         </div>
                       </div>
                     </div>
 
-                    <div className="space-y-2">
-                      <Label className="text-[10px] font-bold uppercase tracking-wider opacity-70">Actions</Label>
-                      <div className="space-y-2">
+                    <div className="space-y-2 min-w-0">
+                      <Label className="text-xs font-medium text-muted-foreground">Actions</Label>
+                      <div className="space-y-2 min-w-0">
                         {ACTION_GROUPS.map((group) => {
-                          const c = COLOR_MAP[group.color]
                           const GroupIcon = group.icon
                           const allSelected = group.actions.every((a) => stmt.action.includes(a.id))
                           const someSelected = group.actions.some((a) => stmt.action.includes(a.id))
 
                           return (
-                            <div key={group.group} className={`rounded-lg border p-3 transition-colors ${someSelected ? `${c.bg} ${c.border}` : 'border-slate-200 dark:border-slate-800 hover:bg-muted/30'}`}>
+                            <div key={group.group} className="rounded-lg border bg-background p-3 min-w-0">
                               <button
-                                className="w-full flex items-center justify-between mb-2"
+                                type="button"
+                                className="w-full flex items-center justify-between mb-2 cursor-pointer"
                                 onClick={() => {
                                   if (allSelected) {
                                     setStatements((prev) =>
                                       prev.map((s, i) =>
-                                        i === stmtIdx ? { ...s, action: s.action.filter((a) => !group.actions.map((ga) => ga.id).includes(a)) } : s,
+                                        i === stmtIdx
+                                          ? { ...s, action: s.action.filter((a) => !group.actions.some((ga) => ga.id === a)) }
+                                          : s,
                                       ),
                                     )
                                   } else {
                                     const toAdd = group.actions.map((a) => a.id).filter((id) => !stmt.action.includes(id))
                                     setStatements((prev) =>
-                                      prev.map((s, i) => (i === stmtIdx ? { ...s, action: [...s.action, ...toAdd] } : s)),
+                                      prev.map((s, i) => {
+                                        if (i !== stmtIdx) return s
+                                        const nextActions = [...s.action, ...toAdd]
+                                        const usesAdmin = nextActions.some((a) => a.startsWith('admin:'))
+                                        const nextResource = usesAdmin && s.resource === 'arn:aws:s3:::*' ? '*' : s.resource
+                                        return { ...s, action: nextActions, resource: nextResource }
+                                      }),
                                     )
                                   }
                                 }}
                               >
                                 <div className="flex items-center gap-2">
-                                  <GroupIcon className={`w-3.5 h-3.5 ${someSelected ? c.text : 'text-muted-foreground'}`} />
-                                  <span className={`text-[10px] font-bold ${someSelected ? c.text : 'text-muted-foreground'}`}>{group.group}</span>
+                                  <GroupIcon className="w-3.5 h-3.5 text-muted-foreground" />
+                                  <span className="text-xs font-medium text-foreground">{group.group}</span>
                                 </div>
-                                <div className={`w-4 h-4 rounded border flex items-center justify-center transition-all ${allSelected ? `bg-current border-transparent ${c.check}` : someSelected ? 'border-current bg-current/20' : 'border-slate-300 dark:border-slate-600'}`}>
-                                  {allSelected && <span className="text-white text-[8px] leading-none">✓</span>}
-                                  {someSelected && !allSelected && <span className={`text-[8px] leading-none ${c.text}`}>–</span>}
+                                <div
+                                  className={`w-4 h-4 rounded border flex items-center justify-center ${
+                                    allSelected || someSelected
+                                      ? 'bg-primary border-primary text-primary-foreground'
+                                      : 'border-input'
+                                  }`}
+                                >
+                                  {allSelected && <Check className="w-3 h-3" />}
+                                  {someSelected && !allSelected && <span className="text-[10px] leading-none">–</span>}
                                 </div>
                               </button>
 
-                              <div className="grid grid-cols-2 gap-1">
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 min-w-0">
                                 {group.actions.map((action) => {
                                   const checked = stmt.action.includes(action.id)
                                   return (
                                     <button
+                                      type="button"
                                       key={action.id}
                                       onClick={() => toggleAction(stmtIdx, action.id)}
-                                      className={`flex items-center gap-2 p-1.5 rounded-md text-left transition-all ${
-                                        checked ? `${c.bg} ${c.border} border` : 'hover:bg-muted/60 border border-transparent'
+                                      className={`flex items-center gap-2 p-2 rounded-md text-left border transition-colors cursor-pointer min-w-0 ${
+                                        checked
+                                          ? 'border-primary/40 bg-primary/5'
+                                          : 'border-transparent hover:bg-muted/60'
                                       }`}
                                     >
-                                      <div className={`w-3.5 h-3.5 rounded border flex items-center justify-center shrink-0 transition-all ${checked ? `bg-current border-transparent ${c.check}` : 'border-slate-300 dark:border-slate-600'}`}>
-                                        {checked && <span className="text-white text-[7px] leading-none">✓</span>}
+                                      <div
+                                        className={`w-3.5 h-3.5 rounded border flex items-center justify-center shrink-0 ${
+                                          checked
+                                            ? 'bg-primary border-primary text-primary-foreground'
+                                            : 'border-input'
+                                        }`}
+                                      >
+                                        {checked && <Check className="w-2.5 h-2.5" />}
                                       </div>
-                                      <div className="min-w-0">
-                                        <p className={`text-[10px] font-semibold leading-none truncate ${checked ? c.text : 'text-foreground/70'}`}>{action.label}</p>
-                                        <p className="text-[8px] text-muted-foreground truncate mt-0.5 opacity-70">{action.id}</p>
+                                      <div className="min-w-0 flex-1">
+                                        <p className="text-xs font-medium leading-tight truncate text-foreground">
+                                          {action.label}
+                                        </p>
+                                        <p className="text-[11px] font-mono text-muted-foreground truncate mt-0.5">
+                                          {action.id}
+                                        </p>
                                       </div>
                                     </button>
                                   )
@@ -292,66 +357,97 @@ export function PolicyEditorDialog({ open, onClose, buckets, onCreated }: Props)
                 ))}
               </div>
 
-              <Button variant="outline" size="sm" className="h-8 w-full border-dashed text-xs" onClick={() => setStatements((prev) => [...prev, defaultStatement()])}>
-                <Plus className="w-3.5 h-3.5 mr-1.5" /> Add Statement
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="w-full border-dashed text-xs"
+                onClick={() => setStatements((prev) => [...prev, defaultStatement()])}
+              >
+                <Plus className="w-3.5 h-3.5 mr-1.5" /> Add statement
               </Button>
 
-              <div className="rounded-lg border border-slate-800 overflow-hidden">
-                <div className="flex items-center justify-between px-3 py-1.5 bg-slate-900 border-b border-slate-800">
-                  <span className="text-[9px] font-bold uppercase tracking-widest text-slate-400">JSON Preview</span>
+              <div className="rounded-lg border overflow-hidden min-w-0">
+                <div className="flex items-center justify-between px-3 py-1.5 bg-muted/40 border-b">
+                  <span className="text-xs font-medium text-muted-foreground">JSON preview</span>
                   <button
-                    className="text-[9px] text-slate-400 hover:text-slate-200 flex items-center gap-1"
-                    onClick={() => { navigator.clipboard.writeText(liveJson); toast.success('JSON copied.') }}
+                    type="button"
+                    className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1 cursor-pointer"
+                    onClick={() => {
+                      navigator.clipboard.writeText(liveJson)
+                      toast.success('JSON copied.')
+                    }}
                   >
-                    <Copy className="w-2.5 h-2.5" /> Copy
+                    <Copy className="w-3 h-3" /> Copy
                   </button>
                 </div>
-                <pre className="p-3 text-[10px] font-mono text-emerald-400 bg-slate-950 overflow-x-auto max-h-32 leading-relaxed">{liveJson}</pre>
+                <pre className="w-full min-w-0 p-3 text-[11px] font-mono text-foreground bg-muted/20 overflow-x-auto max-h-36 leading-relaxed">
+                  {liveJson}
+                </pre>
               </div>
             </TabsContent>
 
-            <TabsContent value="json" className="space-y-2 mt-3">
+            <TabsContent value="json" className="space-y-2 mt-4 min-w-0">
               <div className="flex items-center justify-between">
-                <Label className="text-[10px] font-bold uppercase tracking-wider opacity-70">Policy Document (JSON)</Label>
-                <Badge variant="outline" className="font-mono text-[9px] h-4">IAM 2012-10-17</Badge>
+                <Label htmlFor="editor-policy-json" className="text-xs font-medium text-muted-foreground">
+                  Policy document (JSON)
+                </Label>
+                <Badge variant="outline" className="font-mono text-[11px] h-5">
+                  IAM 2012-10-17
+                </Badge>
               </div>
-              <textarea
+              <Textarea
+                id="editor-policy-json"
                 value={rawJson}
                 onChange={(e) => {
                   setRawJson(e.target.value)
-                  try { JSON.parse(e.target.value); setJsonError(null) } catch (err: any) { setJsonError(err.message) }
+                  try {
+                    JSON.parse(e.target.value)
+                    setJsonError(null)
+                  } catch (err: any) {
+                    setJsonError(err.message)
+                  }
                 }}
                 rows={14}
                 spellCheck={false}
-                className="w-full font-mono text-[11px] bg-slate-950 text-emerald-400 border-0 ring-1 ring-slate-800 focus:ring-indigo-500 focus:outline-none rounded-lg p-4 resize-none leading-relaxed transition-shadow"
+                className="w-full min-w-0 font-mono text-xs bg-muted/40 leading-relaxed resize-y"
               />
-              {jsonError && <p className="text-[10px] text-rose-400 flex items-center gap-1"><XCircle className="w-3 h-3 shrink-0" /> {jsonError}</p>}
+              {jsonError && (
+                <p className="text-xs text-destructive flex items-center gap-1.5">
+                  <XCircle className="w-3.5 h-3.5 shrink-0" /> {jsonError}
+                </p>
+              )}
             </TabsContent>
           </Tabs>
         </div>
 
-        <div className="px-6 py-3 border-t border-border/50 bg-muted/10 shrink-0 flex items-center justify-between">
-          <div className="text-[11px] text-muted-foreground font-sans">
+        <DialogFooter className="px-5 py-3.5 border-t bg-muted/10 shrink-0 sm:justify-between">
+          <div className="text-xs text-muted-foreground self-center">
             {!jsonMode && (
               <span>
-                <span className="font-bold text-foreground">{statements.reduce((acc, s) => acc + s.action.length, 0)}</span> actions across{' '}
-                <span className="font-bold text-foreground">{statements.length}</span> {statements.length === 1 ? 'statement' : 'statements'}
+                <span className="font-semibold text-foreground">{totalActions}</span>{' '}
+                {totalActions === 1 ? 'action' : 'actions'} across{' '}
+                <span className="font-semibold text-foreground">{statements.length}</span>{' '}
+                {statements.length === 1 ? 'statement' : 'statements'}
               </span>
             )}
           </div>
           <div className="flex gap-2">
-            <Button variant="outline" size="sm" className="h-8 text-xs" onClick={resetDialog}>Cancel</Button>
+            <Button type="button" variant="outline" size="sm" onClick={resetDialog}>
+              Cancel
+            </Button>
             <Button
+              type="button"
               size="sm"
-              className="h-8 text-xs bg-indigo-600 hover:bg-indigo-700 text-white gap-1.5"
+              className="gap-1.5"
               onClick={handleSubmit}
               disabled={!policyName.trim() || submitting || (jsonMode && !!jsonError)}
             >
               <Lock className="w-3.5 h-3.5" />
-              {submitting ? 'Creating...' : 'Create Policy'}
+              {submitting ? 'Creating...' : 'Create policy'}
             </Button>
           </div>
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   )

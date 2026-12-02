@@ -10,19 +10,11 @@ import {
   Trash2,
   ShieldCheck,
   ShieldOff,
+  UploadCloud,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '../../../components/ui/button'
 import { Badge } from '../../../components/ui/badge'
-import { Input } from '../../../components/ui/input'
-import { Label } from '../../../components/ui/label'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '../../../components/ui/dialog'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -33,6 +25,8 @@ import {
 import { useAuth } from '../../../hooks/useAuth'
 import { BucketFederationBadge } from '../../../components/bucket/FederationBadge'
 import { useBucketFederation } from '../../../components/bucket/useBucketFederation'
+import { CreateBucketDialog } from '../../../components/bucket/CreateBucketDialog'
+import { ShareToGDriveDialog } from '../../../components/gdrive/ShareToGDriveDialog'
 
 export const Route = createFileRoute('/admin/buckets/')({
   component: BucketsPage,
@@ -61,7 +55,7 @@ function BucketsPage() {
   const { authFetch } = useAuth()
   const navigate = useNavigate()
   const [buckets, setBuckets] = useState<string[]>([])
-  const { shares, inboundShares, refreshFederation, dismissInbound } = useBucketFederation(API_BASE, authFetch)
+  const { shares, inboundShares, gdriveShares, refreshFederation, dismissInbound } = useBucketFederation(API_BASE, authFetch)
   const [users, setUsers] = useState<Record<string, any>>({})
   const [loading, setLoading] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
@@ -69,6 +63,7 @@ function BucketsPage() {
   const [showCreateDialog, setShowCreateDialog] = useState(false)
   const [newBucketName, setNewBucketName] = useState('')
   const [creating, setCreating] = useState(false)
+  const [shareGDriveBucket, setShareGDriveBucket] = useState<string | null>(null)
 
   const filteredBuckets = useMemo(() => {
     if (!searchQuery.trim()) return buckets
@@ -386,7 +381,7 @@ function BucketsPage() {
                               <Lock className="w-2.5 h-2.5 mr-0.5" /> Locked
                             </Badge>
                           )}
-                          <BucketFederationBadge bucket={bucket} shares={shares} inboundShares={inboundShares} onDismissInbound={dismissInbound} />
+                          <BucketFederationBadge bucket={bucket} shares={shares} inboundShares={inboundShares} gdriveShares={gdriveShares} onDismissInbound={dismissInbound} />
                         </div>
                         <div className="flex items-center gap-3 mt-0.5">
                           <span className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider opacity-50">
@@ -434,6 +429,9 @@ function BucketsPage() {
                           <DropdownMenuItem onClick={() => handleSyncBucket(bucket)}>
                             <RefreshCw className="w-4 h-4 mr-2" /> Sync Filesystem
                           </DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => setShareGDriveBucket(bucket)}>
+                            <UploadCloud className="w-4 h-4 mr-2" /> Share to gDrive
+                          </DropdownMenuItem>
                           <DropdownMenuSeparator />
                           <DropdownMenuItem onClick={() => togglePublic(bucket)}>
                             {pub ? <ShieldOff className="w-4 h-4 mr-2" /> : <ShieldCheck className="w-4 h-4 mr-2" />}
@@ -457,42 +455,23 @@ function BucketsPage() {
         )}
       </main>
 
-      {/* Create Bucket Dialog */}
-      <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Provision New Bucket</DialogTitle>
-            <DialogDescription>
-              Create a new S3-compatible object storage container.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4 py-4">
-            <div className="space-y-2">
-              <Label htmlFor="bucket-name">Bucket Name</Label>
-              <Input
-                id="bucket-name"
-                value={newBucketName}
-                onChange={(e) => setNewBucketName(e.target.value)}
-                placeholder="e.g. my-storage-bucket"
-                onKeyDown={(e) => e.key === 'Enter' && createBucket()}
-                autoFocus
-                className="h-10"
-              />
-              <p className="text-[10px] text-muted-foreground">
-                Lowercase letters, numbers, and hyphens only. 3–63 characters.
-              </p>
-            </div>
-            <div className="flex justify-end gap-3 mt-4">
-              <Button variant="outline" onClick={() => setShowCreateDialog(false)}>
-                Cancel
-              </Button>
-              <Button onClick={createBucket} disabled={!newBucketName.trim() || creating}>
-                {creating ? 'Provisioning...' : 'Create Bucket'}
-              </Button>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <CreateBucketDialog
+        open={showCreateDialog}
+        onOpenChange={setShowCreateDialog}
+        bucketName={newBucketName}
+        onBucketNameChange={setNewBucketName}
+        creating={creating}
+        onSubmit={createBucket}
+      />
+
+      <ShareToGDriveDialog
+        open={!!shareGDriveBucket}
+        onClose={() => setShareGDriveBucket(null)}
+        buckets={buckets}
+        initialBucket={shareGDriveBucket ?? undefined}
+        authFetch={authFetch}
+        apiBase={API_BASE}
+      />
     </div>
   )
 }

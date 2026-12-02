@@ -6,6 +6,7 @@ import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
 import { useAuth } from '../../hooks/useAuth'
 import type { Policy } from '../../components/policy/policyTypes'
+import { parsePolicyRecord } from '../../components/policy/policyUtils'
 import { PolicyEditorDialog } from '../../components/policy/PolicyEditorDialog'
 import { PolicyViewDialog } from '../../components/policy/PolicyViewDialog'
 import { PolicyCard } from '../../components/policy/PolicyCard'
@@ -30,7 +31,10 @@ function PoliciesPage() {
     setLoading(true)
     try {
       const res = await authFetch(`${API_BASE}/admin/policies`)
-      if (res.ok) setPolicies((await res.json()) || [])
+      if (res.ok) {
+        const data = await res.json()
+        setPolicies(Array.isArray(data) ? data.map(parsePolicyRecord) : [])
+      }
     } catch {
       toast.error('Failed to fetch policies.')
     } finally {

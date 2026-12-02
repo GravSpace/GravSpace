@@ -8,6 +8,7 @@ import {
 } from '../components/bucket/FederationBadge'
 import type { InboundFederationBinding } from '../components/bucket/federationBadgeTypes'
 import type { CrossServerShare } from '../components/federation/federationTypes'
+import type { GDriveBucketShare } from '../components/gdrive/gdriveTypes'
 
 afterEach(() => {
   cleanup()
@@ -84,5 +85,37 @@ describe('Target Inbound Federation Badges', () => {
       />,
     )
     expect(screen.getByText('2-Way: Peer West')).toBeTruthy()
+  })
+
+  test('BucketFederationBadge and FolderFederationBadge render gDrive sync pills', () => {
+    const gdriveRules: GDriveBucketShare[] = [
+      {
+        id: 21,
+        name: 'Photos to Drive',
+        source_bucket: 'media',
+        source_prefix: 'photos/',
+        target_subdir: 'media-photos',
+        routing_override: null,
+        propagate_delete: true,
+        enabled: true,
+        status: 'in_sync',
+        last_synced_at: null,
+        created_at: new Date().toISOString(),
+      },
+    ]
+
+    render(<BucketFederationBadge bucket="media" shares={[]} inboundShares={[]} gdriveShares={gdriveRules} />)
+    expect(screen.getByText('gDrive: /media-photos')).toBeTruthy()
+
+    render(
+      <FolderFederationBadge
+        currentBucket="media"
+        folderPrefix="photos/"
+        shares={[]}
+        inboundShares={[]}
+        gdriveShares={gdriveRules}
+      />,
+    )
+    expect(screen.getAllByText('gDrive: /media-photos').length).toBeGreaterThanOrEqual(2)
   })
 })

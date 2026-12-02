@@ -5,15 +5,8 @@ import { toast } from 'sonner'
 import { useAuth } from '../../../hooks/useAuth'
 import { useTransfers } from '../../../hooks/useTransfers'
 import { BucketObjectTable } from '../../../components/bucket/BucketObjectTable'
-import { CreateFolderDialog } from '../../../components/bucket/CreateFolderDialog'
-import { PreviewDialog } from '../../../components/bucket/PreviewDialog'
-import { ShareDialog } from '../../../components/bucket/ShareDialog'
-import { TagEditorDialog } from '../../../components/bucket/TagEditorDialog'
-import { ObjectLockDialog } from '../../../components/bucket/ObjectLockDialog'
-import { VersionExplorerDialog } from '../../../components/bucket/VersionExplorerDialog'
-import { BucketSettingsDialog } from '../../../components/bucket/BucketSettingsDialog'
-import { ConnectCodeDrawer } from '../../../components/bucket/ConnectCodeDrawer'
 import { BucketHeader } from '../../../components/bucket/BucketHeader'
+import { BucketDetailDialogs } from '../../../components/bucket/BucketDetailDialogs'
 import { encKey } from '../../../components/bucket/bucketUploadHelpers'
 import { useBucketUploads } from '../../../components/bucket/useBucketUploads'
 import { useBucketFederation } from '../../../components/bucket/useBucketFederation'
@@ -70,7 +63,7 @@ function BucketDetailPage() {
   const [loading, setLoading] = useState(false)
   const [showVersions, setShowVersions] = useState(false)
   const [bucketInfo, setBucketInfo] = useState<BucketInfo | null>(null)
-  const { shares, inboundShares, refreshFederation, dismissInbound } = useBucketFederation(API_BASE, authFetch, bucketName)
+  const { shares, inboundShares, gdriveShares, refreshFederation, dismissInbound } = useBucketFederation(API_BASE, authFetch, bucketName)
   const [users, setUsers] = useState<Record<string, any>>({})
   const [selectedItems, setSelectedItems] = useState<Set<string>>(new Set())
   const [searchQuery, setSearchQuery] = useState('')
@@ -83,6 +76,7 @@ function BucketDetailPage() {
   const [explorerObject, setExplorerObject] = useState<S3Object | null>(null)
   const [showBucketSettings, setShowBucketSettings] = useState(false)
   const [showConnectDrawer, setShowConnectDrawer] = useState(false)
+  const [shareGDrivePrefix, setShareGDrivePrefix] = useState<string | null>(null)
 
   const fetchObjects = useCallback(
     async (prefix = currentPrefix, versions = showVersions) => {
@@ -364,6 +358,7 @@ function BucketDetailPage() {
         bucketInfo={bucketInfo}
         shares={shares}
         inboundShares={inboundShares}
+        gdriveShares={gdriveShares}
         onDismissInbound={dismissInbound}
         searchQuery={searchQuery}
         showVersions={showVersions}
@@ -432,67 +427,40 @@ function BucketDetailPage() {
           bucketInfo={bucketInfo}
           shares={shares}
           inboundShares={inboundShares}
+          gdriveShares={gdriveShares}
           onDismissInbound={dismissInbound}
           onRefresh={() => fetchObjects()}
+          onShareToGDrive={(keyOrPrefix) => setShareGDrivePrefix(keyOrPrefix)}
         />
       </main>
 
-      <CreateFolderDialog
-        open={showCreateFolderDialog}
-        onClose={() => setShowCreateFolderDialog(false)}
+      <BucketDetailDialogs
         bucketName={bucketName}
         currentPrefix={currentPrefix}
-        onCreated={() => fetchObjects()}
+        bucketInfo={bucketInfo}
+        showCreateFolderDialog={showCreateFolderDialog}
+        setShowCreateFolderDialog={setShowCreateFolderDialog}
+        previewObject={previewObject}
+        setPreviewObject={setPreviewObject}
+        shareObject={shareObject}
+        setShareObject={setShareObject}
+        tagObject={tagObject}
+        setTagObject={setTagObject}
+        lockObject={lockObject}
+        setLockObject={setLockObject}
+        explorerObject={explorerObject}
+        setExplorerObject={setExplorerObject}
+        showBucketSettings={showBucketSettings}
+        setShowBucketSettings={setShowBucketSettings}
+        showConnectDrawer={showConnectDrawer}
+        setShowConnectDrawer={setShowConnectDrawer}
+        shareGDrivePrefix={shareGDrivePrefix}
+        setShareGDrivePrefix={setShareGDrivePrefix}
+        onRefreshObjects={() => fetchObjects()}
+        onRefreshInfo={fetchBucketInfo}
+        onDownload={downloadObject}
         authFetch={authFetch}
         apiBase={API_BASE}
-      />
-
-      {previewObject && (
-        <PreviewDialog
-          onClose={() => setPreviewObject(null)} object={previewObject} bucketName={bucketName}
-          onDownload={downloadObject} authFetch={authFetch} apiBase={API_BASE}
-        />
-      )}
-
-      {shareObject && (
-        <ShareDialog
-          onClose={() => setShareObject(null)} object={shareObject} bucketName={bucketName}
-          authFetch={authFetch} apiBase={API_BASE}
-        />
-      )}
-
-      {tagObject && (
-        <TagEditorDialog
-          onClose={() => setTagObject(null)} object={tagObject} bucketName={bucketName}
-          authFetch={authFetch} apiBase={API_BASE}
-        />
-      )}
-
-      {lockObject && (
-        <ObjectLockDialog
-          object={lockObject} bucketName={bucketName} onClose={() => setLockObject(null)}
-          onSaved={() => fetchObjects()} authFetch={authFetch} apiBase={API_BASE}
-        />
-      )}
-
-      {explorerObject && (
-        <VersionExplorerDialog
-          onClose={() => setExplorerObject(null)} object={explorerObject} bucketName={bucketName}
-          onDownload={downloadObject} authFetch={authFetch} apiBase={API_BASE}
-        />
-      )}
-
-      <BucketSettingsDialog
-        open={showBucketSettings} onClose={() => setShowBucketSettings(false)}
-        bucketName={bucketName} bucketInfo={bucketInfo}
-        onInfoUpdated={() => { fetchBucketInfo(); fetchObjects() }}
-        authFetch={authFetch} apiBase={API_BASE}
-      />
-
-      <ConnectCodeDrawer
-        open={showConnectDrawer}
-        onClose={() => setShowConnectDrawer(false)}
-        bucketName={bucketName}
       />
     </div>
   )

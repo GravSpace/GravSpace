@@ -99,15 +99,3 @@ pub async fn admin_jwt_middleware(
 
     Ok(next.run(request).await)
 }
-
-pub async fn admin_only_middleware(
-    request: Request,
-    next: Next,
-) -> Result<Response, AppError> {
-    if let Some(ctx) = request.extensions().get::<AuthContext>() {
-        if ctx.is_admin {
-            return Ok(next.run(request).await);
-        }
-    }
-    Err(AppError::Forbidden("Administrator access required".to_string()))
-}
