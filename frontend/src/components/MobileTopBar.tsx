@@ -3,6 +3,7 @@ import { useRouterState } from '@tanstack/react-router'
 import { SidebarTrigger } from './ui/sidebar'
 import { Button } from './ui/button'
 import { useTransfers } from '../hooks/useTransfers'
+import { GravSpaceMark } from './brand/GravSpaceMark'
 
 const ROUTE_TITLES: ReadonlyArray<[string, string]> = [
   ['/admin/dashboard', 'Dashboard'],
@@ -43,12 +44,8 @@ export function MobileTopBar() {
           aria-label="Open navigation menu"
         />
         <div className="flex items-center gap-2 min-w-0">
-          <img
-            src="/logo.png"
-            alt="GravSpace"
-            className="h-6 w-6 rounded-md object-cover shrink-0 ring-1 ring-border/50"
-          />
-          <span className="text-xs font-bold tracking-tight truncate text-foreground">
+          <GravSpaceMark variant="tile" size={24} className="h-6 w-6 rounded-md shrink-0 ring-1 ring-[#8de5db]/20" />
+          <span className="text-xs font-semibold tracking-tight truncate text-foreground">
             {title}
           </span>
         </div>

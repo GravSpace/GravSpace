@@ -22,6 +22,7 @@ import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { Dialog, DialogContent } from './ui/dialog'
 import { Input } from './ui/input'
 import { Badge } from './ui/badge'
+import { GravSpaceMark } from './brand/GravSpaceMark'
 import {
   Sidebar,
   SidebarContent,
@@ -149,17 +150,17 @@ export function AppSidebar() {
       <Sidebar>
         <SidebarHeader>
           <div className="flex items-center gap-2.5 px-2 py-1.5">
-            <div className="w-8 h-8 flex items-center justify-center rounded-xl shrink-0 overflow-hidden shadow-xs ring-1 ring-border/50 bg-black/40">
-              <img src="/logo.png" alt="GravSpace" className="w-full h-full object-cover" />
+            <div className="w-8 h-8 flex items-center justify-center rounded-lg shrink-0 ring-1 ring-[#8de5db]/20">
+              <GravSpaceMark variant="tile" size={32} className="w-8 h-8 rounded-lg" />
             </div>
             <div className="flex flex-col">
               <div className="flex items-center gap-1.5">
-                <span className="text-sm font-extrabold tracking-tight leading-none">GravSpace</span>
+                <span className="text-sm font-semibold tracking-tight leading-none">GravSpace</span>
                 <Badge variant="outline" className="text-[9px] h-3.5 px-1 py-0 font-mono font-normal text-muted-foreground border-border/60">
                   v{appVersion}
                 </Badge>
               </div>
-              <span className="text-[10px] text-muted-foreground font-mono mt-0.5 tracking-wider uppercase opacity-75">Cloud Storage</span>
+              <span className="text-[11px] text-muted-foreground mt-0.5">Object storage</span>
             </div>
           </div>
           <div className="px-2 mb-2 mt-1">
