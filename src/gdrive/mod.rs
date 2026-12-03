@@ -1,5 +1,9 @@
 pub mod bucket_sync;
 pub mod client;
 pub mod oauth;
+pub mod restore_dispatch;
+pub mod restore_service;
+pub mod restore_worker;
+pub mod resumable_upload;
 pub mod router;
 pub mod sync_service;

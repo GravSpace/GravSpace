@@ -8,6 +8,8 @@ use crate::gdrive::client::{
     upload_bytes_to_folder,
 };
 use crate::gdrive::oauth::get_valid_access_token;
+use crate::gdrive::restore_dispatch::{dispatch_restore_to_bucket, RestoreDispatchOutcome};
+use crate::gdrive::restore_service::RestoreToBucketRequest;
 use crate::gdrive::router::{pick_account_for_upload, RoutingStrategy};
 use crate::gdrive::sync_service::{refresh_account_quota_and_root, sync_drive_pool};
 use crate::storage::FileStorage;
@@ -319,4 +321,18 @@ pub async fn delete_drive_file_handler(
     .await;
 
     Ok((StatusCode::OK, Json(json!({ "success": true }))).into_response())
+}
+
+pub async fn restore_to_bucket(
+    State(storage): State<FileStorage>,
+    Json(payload): Json<RestoreToBucketRequest>,
+) -> Result<Response, AppError> {
+    let http = build_http_client();
+    let RestoreDispatchOutcome::AsyncJob { job } =
+        dispatch_restore_to_bucket(&storage, &http, &payload).await?;
+    Ok((
+        StatusCode::ACCEPTED,
+        Json(json!({ "mode": "async_job", "job": job })),
+    )
+        .into_response())
 }

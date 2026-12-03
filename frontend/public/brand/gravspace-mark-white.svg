@@ -1,0 +1,7 @@
+<svg fill="#ffffff" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="title"><title>GravSpace Logo</title>
+  <title id="title">GravSpace Logo</title>
+  <g id="symbol">
+    <path fill="#ffffff" d="M 128 28 L 194 94 L 166 122 L 128 84 L 84 128 L 128 172 L 172 128 H 228 L 128 228 L 28 128 Z"/>
+    <polygon fill="#ffffff" points="128,104 152,128 128,152 104,128"/>
+  </g>
+</svg>

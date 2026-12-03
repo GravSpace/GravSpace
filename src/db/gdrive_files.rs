@@ -145,22 +145,60 @@ pub async fn list_files(
         if !in_scope {
             continue;
         }
-        out.push(GDriveFileRecord {
-            id: row.get(0).map_err(|e| DbError::Query(e.to_string()))?,
-            account_id: row.get(1).unwrap_or(0),
-            account_email: row.get(2).unwrap_or_default(),
-            drive_file_id: row.get(3).unwrap_or_default(),
-            parent_drive_id: row.get(4).unwrap_or_default(),
-            virtual_path: vpath,
-            name: row.get(6).unwrap_or_default(),
-            mime_type: row.get(7).unwrap_or_default(),
-            is_folder: row.get::<bool>(8).unwrap_or(false),
-            size_bytes: row.get(9).unwrap_or(0),
-            md5_checksum: row.get(10).unwrap_or_default(),
-            web_view_link: row.get(11).unwrap_or_default(),
-            modified_time: row.get(12).unwrap_or_default(),
-            synced_at: row.get(13).unwrap_or_default(),
-        });
+        out.push(map_file_row(&row)?);
+    }
+    Ok(out)
+}
+
+fn map_file_row(row: &libsql::Row) -> Result<GDriveFileRecord, AppError> {
+    Ok(GDriveFileRecord {
+        id: row.get(0).map_err(|e| DbError::Query(e.to_string()))?,
+        account_id: row.get(1).unwrap_or(0),
+        account_email: row.get(2).unwrap_or_default(),
+        drive_file_id: row.get(3).unwrap_or_default(),
+        parent_drive_id: row.get(4).unwrap_or_default(),
+        virtual_path: row.get(5).unwrap_or_default(),
+        name: row.get(6).unwrap_or_default(),
+        mime_type: row.get(7).unwrap_or_default(),
+        is_folder: row.get::<bool>(8).unwrap_or(false),
+        size_bytes: row.get(9).unwrap_or(0),
+        md5_checksum: row.get(10).unwrap_or_default(),
+        web_view_link: row.get(11).unwrap_or_default(),
+        modified_time: row.get(12).unwrap_or_default(),
+        synced_at: row.get(13).unwrap_or_default(),
+    })
+}
+
+pub async fn list_files_under_prefix(
+    conn: &Connection,
+    prefix: &str,
+    account_id: Option<i64>,
+) -> Result<Vec<GDriveFileRecord>, AppError> {
+    let clean_prefix = prefix.trim_matches('/');
+    let like_pattern = if clean_prefix.is_empty() {
+        "%".to_string()
+    } else {
+        format!("{clean_prefix}/%")
+    };
+    let mut rows = conn
+        .query(
+            r#"SELECT f.id, f.account_id, COALESCE(a.email, ''), f.drive_file_id, f.parent_drive_id,
+                      f.virtual_path, f.name, f.mime_type, f.is_folder, f.size_bytes,
+                      f.md5_checksum, f.web_view_link, f.modified_time, f.synced_at
+               FROM gdrive_files f
+               LEFT JOIN gdrive_accounts a ON a.id = f.account_id
+               WHERE f.is_folder = FALSE
+                 AND (?1 IS NULL OR f.account_id = ?1)
+                 AND (?2 = '' OR f.virtual_path = ?2 OR f.virtual_path LIKE ?3)
+               ORDER BY LOWER(f.virtual_path) ASC"#,
+            params![account_id, clean_prefix, like_pattern],
+        )
+        .await
+        .map_err(|e| DbError::Query(e.to_string()))?;
+
+    let mut out = Vec::new();
+    while let Some(row) = rows.next().await.map_err(|e| DbError::Query(e.to_string()))? {
+        out.push(map_file_row(&row)?);
     }
     Ok(out)
 }
@@ -180,22 +218,7 @@ pub async fn get_file(conn: &Connection, id: i64) -> Result<Option<GDriveFileRec
         .map_err(|e| DbError::Query(e.to_string()))?;
 
     match rows.next().await.map_err(|e| DbError::Query(e.to_string()))? {
-        Some(row) => Ok(Some(GDriveFileRecord {
-            id: row.get(0).map_err(|e| DbError::Query(e.to_string()))?,
-            account_id: row.get(1).unwrap_or(0),
-            account_email: row.get(2).unwrap_or_default(),
-            drive_file_id: row.get(3).unwrap_or_default(),
-            parent_drive_id: row.get(4).unwrap_or_default(),
-            virtual_path: row.get(5).unwrap_or_default(),
-            name: row.get(6).unwrap_or_default(),
-            mime_type: row.get(7).unwrap_or_default(),
-            is_folder: row.get::<bool>(8).unwrap_or(false),
-            size_bytes: row.get(9).unwrap_or(0),
-            md5_checksum: row.get(10).unwrap_or_default(),
-            web_view_link: row.get(11).unwrap_or_default(),
-            modified_time: row.get(12).unwrap_or_default(),
-            synced_at: row.get(13).unwrap_or_default(),
-        })),
+        Some(row) => Ok(Some(map_file_row(&row)?)),
         None => Ok(None),
     }
 }

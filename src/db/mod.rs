@@ -7,6 +7,9 @@ pub mod federation_recovery;
 pub mod federation_shares;
 pub mod gdrive_accounts;
 pub mod gdrive_files;
+pub mod gdrive_restore_jobs;
+pub mod gdrive_restore_logs;
+pub mod gdrive_restore_state;
 pub mod gdrive_share_states;
 pub mod gdrive_shares;
 pub mod migration;
@@ -129,6 +132,15 @@ impl Database {
                 })?;
             }
         }
+
+        ensure_column_exists(&conn, "gdrive_sync_queue", "resumable_session_uri", "TEXT").await?;
+        ensure_column_exists(
+            &conn,
+            "gdrive_sync_queue",
+            "uploaded_bytes",
+            "INTEGER NOT NULL DEFAULT 0",
+        )
+        .await?;
 
         tracing::info!("Turso Google Drive database initialized at {path_str}");
         Ok(database)

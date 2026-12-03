@@ -270,7 +270,7 @@ pub async fn list_queue_paginated(
         "SELECT id, share_id, source_bucket, source_key, target_subdir, target_name,
                 action, size_bytes, content_hash, routing_override, status, attempts,
                 max_attempts, next_retry_at, last_error, target_account_id, target_drive_file_id,
-                created_at, updated_at
+                resumable_session_uri, uploaded_bytes, created_at, updated_at
          FROM gdrive_sync_queue {where_sql}
          ORDER BY id DESC LIMIT ?{limit_idx} OFFSET ?{offset_idx}"
     );

@@ -87,8 +87,65 @@ export interface GDriveQueueItem {
   status: string
   attempts: number
   max_attempts: number
+  uploaded_bytes?: number
   last_error: string | null
   created_at: string
+}
+
+export interface RestoreJob {
+  id: number
+  source_prefix: string
+  target_bucket: string
+  target_prefix: string
+  account_id: number | null
+  overwrite: boolean
+  status: string
+  total_files: number
+  total_bytes: number
+  restored_files: number
+  skipped_files: number
+  failed_files: number
+  restored_bytes: number
+  current_file: string | null
+  last_error: string | null
+  created_at: string
+  updated_at: string
+  finished_at: string | null
+}
+
+export interface RestoreScopeEstimate {
+  source_prefix: string
+  file_count: number
+  native_docs_count: number
+  total_bytes: number
+}
+
+export interface RestoreLogEntry {
+  id: number
+  job_id: number | null
+  item_id: number | null
+  level: 'info' | 'warn' | 'error' | string
+  event_type: string
+  source_path: string
+  target_key: string
+  message: string
+  created_at: string
+}
+
+export interface RestoreJobItem {
+  id: number
+  job_id: number
+  virtual_path: string
+  file_name: string
+  mime_type: string
+  size_bytes: number
+  target_key: string
+  status: string
+  bytes_downloaded: number
+  attempts: number
+  max_attempts: number
+  last_error: string | null
+  updated_at: string
 }
 
 export function formatBytes(bytes: number | null | undefined): string {
