@@ -6,7 +6,7 @@ members = [
 
 [package]
 name = "storage-server"
-version = "0.6.0"
+version = "0.6.1"
 edition = "2021"
 default-run = "storage-server"
 
