@@ -1,6 +1,6 @@
 use super::{
     analytics_handlers, auth_handlers, bucket_handlers, federation_handlers, gdrive_files_handlers,
-    gdrive_handlers, gdrive_share_handlers, network_handlers, object_handlers, policy_handlers,
+    gdrive_handlers, gdrive_restore_handlers, gdrive_share_handlers, network_handlers, object_handlers, policy_handlers,
     presign_handlers, s3_explorer_handlers, settings_handlers, trash_handlers, user_handlers,
     webhook_handlers,
 };
@@ -239,6 +239,17 @@ pub fn admin_router(
         .route("/gdrive/files/{id}/download", get(gdrive_files_handlers::download_drive_file))
         .route("/gdrive/files/{id}", delete(gdrive_files_handlers::delete_drive_file_handler))
         .route("/gdrive/folders", post(gdrive_files_handlers::create_drive_folder))
+        .route("/gdrive/restore", post(gdrive_files_handlers::restore_to_bucket))
+        .route("/gdrive/restore/folders", get(gdrive_restore_handlers::list_restore_folders))
+        .route("/gdrive/restore/estimate", get(gdrive_restore_handlers::estimate_restore))
+        .route("/gdrive/restore/logs", get(gdrive_restore_handlers::list_restore_logs_handler))
+        .route("/gdrive/restore/jobs", get(gdrive_restore_handlers::list_jobs))
+        .route("/gdrive/restore/jobs/{id}/items", get(gdrive_restore_handlers::list_job_items_handler))
+        .route("/gdrive/restore/jobs/{id}/pause", post(gdrive_restore_handlers::pause_job))
+        .route("/gdrive/restore/jobs/{id}/resume", post(gdrive_restore_handlers::resume_job))
+        .route("/gdrive/restore/jobs/{id}/cancel", post(gdrive_restore_handlers::cancel_job))
+        .route("/gdrive/restore/jobs/{id}/retry", post(gdrive_restore_handlers::retry_job))
+        .route("/gdrive/restore/jobs/{id}", delete(gdrive_restore_handlers::remove_job))
         .route("/gdrive/shares", get(gdrive_share_handlers::list_gdrive_shares).post(gdrive_share_handlers::create_gdrive_share))
         .route("/gdrive/shares/{id}", patch(gdrive_share_handlers::update_gdrive_share).put(gdrive_share_handlers::update_gdrive_share).delete(gdrive_share_handlers::delete_gdrive_share))
         .route("/gdrive/shares/{id}/reconcile", post(gdrive_share_handlers::reconcile_gdrive_share))

@@ -5,13 +5,20 @@ import { FolderSync, HardDrive, Layers, Plus, RefreshCw, Settings2 } from 'lucid
 import { Button } from '../../components/ui/button'
 import { useAuth } from '../../hooks/useAuth'
 import { useGDriveData } from '../../components/gdrive/useGDriveData'
+import { useGDriveRestoreJobs } from '../../components/gdrive/useGDriveRestoreJobs'
 import { QuotaOverviewBanner } from '../../components/gdrive/QuotaOverviewBanner'
 import { RoutingStrategyBar } from '../../components/gdrive/RoutingStrategyBar'
 import { QuotaTrackerGrid } from '../../components/gdrive/QuotaTrackerGrid'
 import { GDriveFileExplorer } from '../../components/gdrive/GDriveFileExplorer'
+import { RestoreJobsPanel } from '../../components/gdrive/RestoreJobsPanel'
+import { RestoreJobLogsDialog } from '../../components/gdrive/RestoreJobLogsDialog'
 import { GDriveSharesTable } from '../../components/gdrive/GDriveSharesTable'
 import { ConnectAccountDialog } from '../../components/gdrive/ConnectAccountDialog'
 import { PoolSettingsDialog } from '../../components/gdrive/PoolSettingsDialog'
+import {
+  RestoreToBucketDialog,
+  type RestoreTargetSpec,
+} from '../../components/gdrive/RestoreToBucketDialog'
 import { ShareToGDriveDialog } from '../../components/gdrive/ShareToGDriveDialog'
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? '/api'
@@ -27,6 +34,11 @@ function GDrivePage() {
   const [openConnect, setOpenConnect] = useState(false)
   const [openSettings, setOpenSettings] = useState(false)
   const [openShareDialog, setOpenShareDialog] = useState(false)
+  const [restoreTarget, setRestoreTarget] = useState<RestoreTargetSpec | null>(null)
+  const [logsModal, setLogsModal] = useState<{ open: boolean; jobId: number | null }>({
+    open: false,
+    jobId: null,
+  })
 
   const {
     overview,
@@ -63,6 +75,23 @@ function GDrivePage() {
     clearCompletedQueue,
   } = useGDriveData({ apiBase: API_BASE, authFetch })
 
+  const {
+    restoreFolders,
+    restoreJobs,
+    restoreEventTick,
+    loadRestoreFolders,
+    loadRestoreJobs,
+    controlRestoreJob,
+    deleteRestoreJob,
+    fetchRestoreLogs,
+    fetchRestoreJobItems,
+  } = useGDriveRestoreJobs({
+    apiBase: API_BASE,
+    authFetch,
+    accountFilter,
+    onQueueUpdated: loadSharesAndQueue,
+  })
+
   const accounts = overview?.accounts ?? []
   const settings = overview?.settings
   const rootFolderName = settings?.root_folder_name || 'gDrive'
@@ -73,7 +102,17 @@ function GDrivePage() {
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="h-8 w-8 rounded-lg bg-muted border flex items-center justify-center shrink-0">
             <HardDrive className="w-4 h-4 text-foreground" />
-          </div>
+            <RestoreJobLogsDialog
+        open={logsModal.open}
+        job={logsModal.jobId !== null ? restoreJobs.find((j) => j.id === logsModal.jobId) ?? null : null}
+        rootFolderName={rootFolderName}
+        liveTick={restoreEventTick}
+        onClose={() => setLogsModal({ open: false, jobId: null })}
+        fetchLogs={fetchRestoreLogs}
+        fetchItems={fetchRestoreJobItems}
+        onRetryJob={(jobId, itemId) => controlRestoreJob(jobId, 'retry', itemId)}
+      />
+    </div>
           <div className="min-w-0">
             <h1 className="text-sm font-semibold tracking-tight truncate">
               Google Drive Multi-Account Pool
@@ -81,8 +120,28 @@ function GDrivePage() {
             <p className="hidden sm:block text-xs text-muted-foreground truncate">
               Unified quota aggregation, automatic upload routing, /{rootFolderName} explorer, and bucket sharing.
             </p>
-          </div>
-        </div>
+            <RestoreJobLogsDialog
+        open={logsModal.open}
+        job={logsModal.jobId !== null ? restoreJobs.find((j) => j.id === logsModal.jobId) ?? null : null}
+        rootFolderName={rootFolderName}
+        liveTick={restoreEventTick}
+        onClose={() => setLogsModal({ open: false, jobId: null })}
+        fetchLogs={fetchRestoreLogs}
+        fetchItems={fetchRestoreJobItems}
+        onRetryJob={(jobId, itemId) => controlRestoreJob(jobId, 'retry', itemId)}
+      />
+    </div>
+          <RestoreJobLogsDialog
+        open={logsModal.open}
+        job={logsModal.jobId !== null ? restoreJobs.find((j) => j.id === logsModal.jobId) ?? null : null}
+        rootFolderName={rootFolderName}
+        liveTick={restoreEventTick}
+        onClose={() => setLogsModal({ open: false, jobId: null })}
+        fetchLogs={fetchRestoreLogs}
+        fetchItems={fetchRestoreJobItems}
+        onRetryJob={(jobId, itemId) => controlRestoreJob(jobId, 'retry', itemId)}
+      />
+    </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <Button
@@ -122,7 +181,17 @@ function GDrivePage() {
             <Plus className="w-3.5 h-3.5" />
             Connect Account
           </Button>
-        </div>
+          <RestoreJobLogsDialog
+        open={logsModal.open}
+        job={logsModal.jobId !== null ? restoreJobs.find((j) => j.id === logsModal.jobId) ?? null : null}
+        rootFolderName={rootFolderName}
+        liveTick={restoreEventTick}
+        onClose={() => setLogsModal({ open: false, jobId: null })}
+        fetchLogs={fetchRestoreLogs}
+        fetchItems={fetchRestoreJobItems}
+        onRetryJob={(jobId, itemId) => controlRestoreJob(jobId, 'retry', itemId)}
+      />
+    </div>
       </header>
 
       <main className="flex-1 overflow-auto p-3.5 sm:p-5">
@@ -183,9 +252,33 @@ function GDrivePage() {
                 onAccountFilterChange={setAccountFilter}
                 onUploadFiles={uploadFiles}
                 onCreateFolder={createFolder}
-                onSyncDrive={syncDrive}
+                onSyncDrive={() => {
+                  void syncDrive()
+                  void loadRestoreFolders()
+                }}
                 onDownload={downloadFile}
                 onDelete={deleteFile}
+                onRestoreItem={(item) =>
+                  setRestoreTarget({ mode: 'item', file: item, label: item.virtual_path })
+                }
+                onRestoreFolder={(pfx) =>
+                  setRestoreTarget({
+                    mode: 'prefix',
+                    sourcePrefix: pfx,
+                    label: pfx || rootFolderName,
+                  })
+                }
+                onOpenRestoreLogs={() => setLogsModal({ open: true, jobId: null })}
+              />
+              <RestoreJobsPanel
+                jobs={restoreJobs}
+                rootFolderName={rootFolderName}
+                onPause={(id) => controlRestoreJob(id, 'pause')}
+                onResume={(id) => controlRestoreJob(id, 'resume')}
+                onRetry={(id) => controlRestoreJob(id, 'retry')}
+                onCancel={(id) => controlRestoreJob(id, 'cancel')}
+                onDelete={deleteRestoreJob}
+                onOpenLogs={(job) => setLogsModal({ open: true, jobId: job?.id ?? null })}
               />
             </TabsPanel>
 
@@ -203,7 +296,17 @@ function GDrivePage() {
               />
             </TabsPanel>
           </Tabs>
-        </div>
+          <RestoreJobLogsDialog
+        open={logsModal.open}
+        job={logsModal.jobId !== null ? restoreJobs.find((j) => j.id === logsModal.jobId) ?? null : null}
+        rootFolderName={rootFolderName}
+        liveTick={restoreEventTick}
+        onClose={() => setLogsModal({ open: false, jobId: null })}
+        fetchLogs={fetchRestoreLogs}
+        fetchItems={fetchRestoreJobItems}
+        onRetryJob={(jobId, itemId) => controlRestoreJob(jobId, 'retry', itemId)}
+      />
+    </div>
       </main>
 
       <ConnectAccountDialog
@@ -230,6 +333,32 @@ function GDrivePage() {
         rootFolderName={rootFolderName}
         authFetch={authFetch}
         apiBase={API_BASE}
+      />
+
+      <RestoreToBucketDialog
+        open={restoreTarget !== null}
+        target={restoreTarget}
+        onClose={() => setRestoreTarget(null)}
+        onRestored={() => {
+          void loadSharesAndQueue()
+          void loadRestoreJobs()
+        }}
+        buckets={buckets}
+        folders={restoreFolders}
+        rootFolderName={rootFolderName}
+        accountIdFilter={accountFilter}
+        authFetch={authFetch}
+        apiBase={API_BASE}
+      />
+      <RestoreJobLogsDialog
+        open={logsModal.open}
+        job={logsModal.jobId !== null ? restoreJobs.find((j) => j.id === logsModal.jobId) ?? null : null}
+        rootFolderName={rootFolderName}
+        liveTick={restoreEventTick}
+        onClose={() => setLogsModal({ open: false, jobId: null })}
+        fetchLogs={fetchRestoreLogs}
+        fetchItems={fetchRestoreJobItems}
+        onRetryJob={(jobId, itemId) => controlRestoreJob(jobId, 'retry', itemId)}
       />
     </div>
   )

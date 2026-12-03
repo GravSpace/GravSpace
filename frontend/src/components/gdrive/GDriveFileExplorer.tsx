@@ -11,12 +11,14 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Database,
   Download,
   ExternalLink,
   File,
   Folder,
   FolderPlus,
   RefreshCw,
+  ScrollText,
   Search,
   Trash2,
   Upload,
@@ -42,6 +44,9 @@ interface Props {
   onSyncDrive: () => void
   onDownload: (item: GDriveFileItem) => void
   onDelete: (item: GDriveFileItem) => void
+  onRestoreItem?: (item: GDriveFileItem) => void
+  onRestoreFolder?: (folderPrefix: string) => void
+  onOpenRestoreLogs?: () => void
 }
 
 export function GDriveFileExplorer({
@@ -61,6 +66,9 @@ export function GDriveFileExplorer({
   onSyncDrive,
   onDownload,
   onDelete,
+  onRestoreItem,
+  onRestoreFolder,
+  onOpenRestoreLogs,
 }: Props) {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [newFolderOpen, setNewFolderOpen] = useState(false)
@@ -173,6 +181,31 @@ export function GDriveFileExplorer({
             Sync Drive
           </Button>
 
+          {onRestoreFolder && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-8 text-xs gap-1.5"
+              onClick={() => onRestoreFolder(prefix)}
+            >
+              <Database className="w-3.5 h-3.5" />
+              Restore to Bucket
+            </Button>
+          )}
+          {onOpenRestoreLogs && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-8 text-xs gap-1.5"
+              onClick={onOpenRestoreLogs}
+            >
+              <ScrollText className="w-3.5 h-3.5" />
+              Restore Logs
+            </Button>
+          )}
+
           <input
             ref={fileInputRef}
             type="file"
@@ -277,6 +310,19 @@ export function GDriveFileExplorer({
                         >
                           <ExternalLink className="w-3.5 h-3.5" />
                         </a>
+                      )}
+                      {onRestoreItem && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="h-7 w-7 text-muted-foreground hover:text-primary"
+                          aria-label={`Restore ${item.name} to bucket`}
+                          title="Restore / Share to S3 Bucket"
+                          onClick={() => onRestoreItem(item)}
+                        >
+                          <Database className="w-3.5 h-3.5" />
+                        </Button>
                       )}
                       {!item.is_folder && (
                         <Button

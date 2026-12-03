@@ -36,6 +36,8 @@ pub struct GDriveQueueRow {
     pub last_error: Option<String>,
     pub target_account_id: Option<i64>,
     pub target_drive_file_id: Option<String>,
+    pub resumable_session_uri: Option<String>,
+    pub uploaded_bytes: i64,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -227,8 +229,10 @@ pub(crate) fn map_queue_row(row: &libsql::Row) -> Result<GDriveQueueRow, AppErro
         last_error: row.get(14).ok(),
         target_account_id: row.get(15).ok(),
         target_drive_file_id: row.get(16).ok(),
-        created_at: row.get(17).unwrap_or_default(),
-        updated_at: row.get(18).unwrap_or_default(),
+        resumable_session_uri: row.get(17).ok(),
+        uploaded_bytes: row.get(18).unwrap_or(0),
+        created_at: row.get(19).unwrap_or_default(),
+        updated_at: row.get(20).unwrap_or_default(),
     })
 }
 
@@ -241,7 +245,7 @@ pub async fn claim_pending_tasks(
             "SELECT id, share_id, source_bucket, source_key, target_subdir, target_name,
                     action, size_bytes, content_hash, routing_override, status, attempts,
                     max_attempts, next_retry_at, last_error, target_account_id, target_drive_file_id,
-                    created_at, updated_at
+                    resumable_session_uri, uploaded_bytes, created_at, updated_at
              FROM gdrive_sync_queue
              WHERE status = 'pending' AND datetime(next_retry_at) <= datetime('now')
              ORDER BY id ASC LIMIT ?1",
@@ -275,7 +279,7 @@ pub async fn mark_task_completed(
     conn.execute(
         "UPDATE gdrive_sync_queue
          SET status = 'completed', target_account_id = ?1, target_drive_file_id = ?2,
-             last_error = NULL, updated_at = datetime('now')
+             resumable_session_uri = NULL, last_error = NULL, updated_at = datetime('now')
          WHERE id = ?3",
         params![account_id, drive_file_id, task_id],
     )
@@ -314,7 +318,7 @@ pub async fn list_queue(conn: &Connection, limit: i64) -> Result<Vec<GDriveQueue
             "SELECT id, share_id, source_bucket, source_key, target_subdir, target_name,
                     action, size_bytes, content_hash, routing_override, status, attempts,
                     max_attempts, next_retry_at, last_error, target_account_id, target_drive_file_id,
-                    created_at, updated_at
+                    resumable_session_uri, uploaded_bytes, created_at, updated_at
              FROM gdrive_sync_queue ORDER BY id DESC LIMIT ?1",
             params![limit],
         )

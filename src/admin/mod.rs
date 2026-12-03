@@ -8,6 +8,7 @@ pub mod federation_probe;
 pub mod federation_share_handlers;
 pub mod gdrive_files_handlers;
 pub mod gdrive_handlers;
+pub mod gdrive_restore_handlers;
 pub mod gdrive_share_handlers;
 pub mod network_handlers;
 pub mod object_handlers;

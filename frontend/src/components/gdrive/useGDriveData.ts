@@ -53,7 +53,12 @@ export function useGDriveData({ apiBase, authFetch }: UseGDriveParams) {
       ])
       if (sRes.ok) setShares((await sRes.json()) || [])
       if (qRes.ok) setQueue((await qRes.json()) || [])
-      if (bRes.ok) setBuckets((await bRes.json()) || [])
+      if (bRes.ok) {
+        const bData: any[] = (await bRes.json()) || []
+        setBuckets(
+          bData.map((b) => (typeof b === 'string' ? b : b.name || b.Name || '')).filter(Boolean),
+        )
+      }
     } catch {}
   }, [apiBase, authFetch])
 

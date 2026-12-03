@@ -83,6 +83,8 @@ CREATE TABLE IF NOT EXISTS gdrive_sync_queue (
     last_error TEXT,
     target_account_id INTEGER,
     target_drive_file_id TEXT,
+    resumable_session_uri TEXT,
+    uploaded_bytes INTEGER NOT NULL DEFAULT 0,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (share_id) REFERENCES gdrive_bucket_shares(id) ON DELETE CASCADE
@@ -102,4 +104,62 @@ CREATE TABLE IF NOT EXISTS gdrive_share_states (
     PRIMARY KEY (share_id, source_key),
     FOREIGN KEY (share_id) REFERENCES gdrive_bucket_shares(id) ON DELETE CASCADE
 );
+
+CREATE TABLE IF NOT EXISTS gdrive_restore_jobs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    source_prefix TEXT NOT NULL DEFAULT '',
+    target_bucket TEXT NOT NULL,
+    target_prefix TEXT NOT NULL DEFAULT '',
+    account_id INTEGER,
+    overwrite BOOLEAN NOT NULL DEFAULT TRUE,
+    status TEXT NOT NULL DEFAULT 'queued',
+    total_files INTEGER NOT NULL DEFAULT 0,
+    total_bytes INTEGER NOT NULL DEFAULT 0,
+    restored_files INTEGER NOT NULL DEFAULT 0,
+    skipped_files INTEGER NOT NULL DEFAULT 0,
+    failed_files INTEGER NOT NULL DEFAULT 0,
+    restored_bytes INTEGER NOT NULL DEFAULT 0,
+    current_file TEXT,
+    last_error TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    finished_at TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_gdrive_restore_jobs_status ON gdrive_restore_jobs(status);
+
+CREATE TABLE IF NOT EXISTS gdrive_restore_items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    job_id INTEGER NOT NULL,
+    gdrive_file_id INTEGER NOT NULL,
+    account_id INTEGER NOT NULL,
+    drive_file_id TEXT NOT NULL,
+    virtual_path TEXT NOT NULL,
+    file_name TEXT NOT NULL,
+    mime_type TEXT NOT NULL DEFAULT 'application/octet-stream',
+    size_bytes INTEGER NOT NULL DEFAULT 0,
+    target_key TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    bytes_downloaded INTEGER NOT NULL DEFAULT 0,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    max_attempts INTEGER NOT NULL DEFAULT 5,
+    next_retry_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    last_error TEXT,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (job_id) REFERENCES gdrive_restore_jobs(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_gdrive_restore_items_queue ON gdrive_restore_items(job_id, status, next_retry_at);
+
+CREATE TABLE IF NOT EXISTS gdrive_restore_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    job_id INTEGER,
+    item_id INTEGER,
+    level TEXT NOT NULL DEFAULT 'info',
+    event_type TEXT NOT NULL,
+    source_path TEXT NOT NULL DEFAULT '',
+    target_key TEXT NOT NULL DEFAULT '',
+    message TEXT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (job_id) REFERENCES gdrive_restore_jobs(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_gdrive_restore_logs_job ON gdrive_restore_logs(job_id, id);
 "#;
