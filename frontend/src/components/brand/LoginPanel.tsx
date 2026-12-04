@@ -135,6 +135,19 @@ export function LoginPanel({ onAuthenticate, onAuthenticated }: LoginPanelProps)
         <p className="mt-6 text-center text-xs text-[#69827F]">
           Encrypted console session · GravSpace {new Date().getFullYear()}
         </p>
+        <div className="mt-2 flex items-center justify-center gap-3 text-[11px] text-[#69827F]">
+          <a href="/" className="hover:text-[#D5EAE7] transition-colors">
+            Overview
+          </a>
+          <span aria-hidden="true">·</span>
+          <a href="/privacy" className="hover:text-[#D5EAE7] transition-colors">
+            Privacy Policy
+          </a>
+          <span aria-hidden="true">·</span>
+          <a href="/terms" className="hover:text-[#D5EAE7] transition-colors">
+            Terms of Service
+          </a>
+        </div>
       </div>
 
       <Dialog open={alertState !== null} onOpenChange={(open) => { if (!open) setAlertState(null) }}>

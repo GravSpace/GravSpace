@@ -1,18 +1,25 @@
-import { createFileRoute, redirect, Navigate } from '@tanstack/react-router'
-import { getAuthState } from '../hooks/useAuth'
+import { createFileRoute } from '@tanstack/react-router'
+import { PublicSiteChrome } from '../components/public/PublicSiteChrome'
+import { PublicHomeSections } from '../components/public/PublicHomeSections'
 
 export const Route = createFileRoute('/')({
-  beforeLoad: () => {
-    const auth = getAuthState()
-    if (auth.isAuthenticated) {
-      throw redirect({ to: '/admin/dashboard' })
-    }
-    throw redirect({ to: '/login' })
-  },
-  component: IndexComponent,
+  component: HomePage,
+  head: () => ({
+    meta: [
+      { title: 'GravSpace | Enterprise S3 Object Storage & Federation' },
+      {
+        name: 'description',
+        content:
+          'GravSpace — Self-hosted S3-compatible object storage, cross-server federation, encrypted secrets vault, and Google Drive pool synchronization.',
+      },
+    ],
+  }),
 })
 
-function IndexComponent() {
-  const auth = getAuthState()
-  return <Navigate to={auth.isAuthenticated ? '/admin/dashboard' : '/login'} replace />
+function HomePage() {
+  return (
+    <PublicSiteChrome activePath="/">
+      <PublicHomeSections />
+    </PublicSiteChrome>
+  )
 }

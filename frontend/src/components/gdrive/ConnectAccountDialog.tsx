@@ -12,6 +12,7 @@ import { Input } from '@ui-sdk/react/input'
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs'
 import { ArrowRight, CheckCircle2, Copy, KeyRound, X } from 'lucide-react'
 import { toast } from 'sonner'
+import { AppDomainUrlsBox } from './AppDomainUrlsBox'
 import { Badge } from '../ui/badge'
 import { Button } from '../ui/button'
 import { Textarea } from '../ui/textarea'
@@ -44,10 +45,10 @@ export function ConnectAccountDialog({
   const [refreshToken, setRefreshToken] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
-  const callbackUrl =
-    typeof window !== 'undefined'
-      ? `${window.location.origin}/api/admin/gdrive/oauth/callback`
-      : '/api/admin/gdrive/oauth/callback'
+  const origin = typeof window !== 'undefined' ? window.location.origin : ''
+  const callbackUrl = origin
+    ? `${origin}/api/admin/gdrive/oauth/callback`
+    : '/api/admin/gdrive/oauth/callback'
 
   async function handleOAuthConnect() {
     setSubmitting(true)
@@ -167,6 +168,8 @@ export function ConnectAccountDialog({
                 </Button>
               </div>
             </div>
+
+            <AppDomainUrlsBox origin={origin} />
 
             <Field name="google_client_id" className="space-y-1.5">
               <FieldLabel className="text-xs font-medium text-foreground">Google Client ID</FieldLabel>

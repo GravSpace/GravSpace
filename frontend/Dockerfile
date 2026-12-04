@@ -4,9 +4,13 @@ FROM oven/bun:1.3.14-alpine AS builder
 # Set working directory
 WORKDIR /app
 
-# Optional build-time version injection
+# Optional build-time version & public site metadata injection
 ARG APP_VERSION
+ARG VITE_OPERATOR_NAME=GravSpace
+ARG VITE_SUPPORT_EMAIL=support@gravspace.app
 ENV APP_VERSION=${APP_VERSION}
+ENV VITE_OPERATOR_NAME=${VITE_OPERATOR_NAME}
+ENV VITE_SUPPORT_EMAIL=${VITE_SUPPORT_EMAIL}
 
 # Copy package files and scripts
 COPY package.json bun.lock ./
