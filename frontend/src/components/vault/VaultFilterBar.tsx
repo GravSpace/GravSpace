@@ -52,7 +52,7 @@ export function VaultFilterBar({
               <TabsTab
                 key={t}
                 value={t}
-                className="px-2.5 py-1 rounded-md text-[11px] font-medium whitespace-nowrap transition-all cursor-pointer border border-transparent text-muted-foreground hover:text-foreground hover:bg-muted/40 data-selected:bg-primary/10 data-selected:text-primary data-selected:border-primary/25 data-selected:font-semibold data-selected:shadow-2xs"
+                className="px-2.5 py-1 rounded-md text-[11px] font-medium whitespace-nowrap transition-colors cursor-pointer border border-transparent text-muted-foreground hover:text-foreground hover:bg-muted/40 data-selected:bg-primary/10 data-selected:text-primary data-selected:border-primary/25 data-selected:font-semibold data-selected:shadow-2xs"
               >
                 {t === 'all' ? 'All Types' : TYPE_CONFIG[t as SecretType]?.label || t}
               </TabsTab>

@@ -1,14 +1,5 @@
-import { useMemo, useRef, useState } from 'react'
-import {
-  CheckCircle2,
-  ClipboardPaste,
-  Code2,
-  FileCode,
-  FileText,
-  Upload,
-  AlertTriangle,
-  Sparkles,
-} from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { CheckCircle2, ClipboardPaste, Code2, FileCode, Upload, AlertTriangle } from 'lucide-react'
 import { Tabs, TabsList, TabsTab } from '@ui-sdk/react/tabs'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
@@ -21,16 +12,13 @@ import {
   formatSecretFileSize,
   readSecretUploadFile,
 } from './vaultDownload'
+import { SecretFileDropzone } from './SecretFileDropzone'
 
 interface SecretFileFieldProps {
   fileName: string
   value: string
   encoding: 'utf8' | 'base64'
-  onChange: (next: {
-    value: string
-    encoding: 'utf8' | 'base64'
-    fileName?: string
-  }) => void
+  onChange: (next: { value: string; encoding: 'utf8' | 'base64'; fileName?: string }) => void
   showTemplates?: boolean
   disabled?: boolean
   onLoadCurrent?: () => void
@@ -67,9 +55,10 @@ function computeStats(value: string, encoding: 'utf8' | 'base64') {
     const padding = clean.endsWith('==') ? 2 : clean.endsWith('=') ? 1 : 0
     return { bytes: Math.max(0, Math.floor((clean.length * 3) / 4) - padding), lines: 0 }
   }
-  const bytes = new TextEncoder().encode(value).length
-  const lines = value.split(/\r\n|\r|\n/).length
-  return { bytes, lines }
+  return {
+    bytes: new TextEncoder().encode(value).length,
+    lines: value.split(/\r\n|\r|\n/).length,
+  }
 }
 
 export function SecretFileField({
@@ -83,9 +72,6 @@ export function SecretFileField({
   loadingCurrent = false,
 }: SecretFileFieldProps) {
   const [mode, setMode] = useState<'upload' | 'edit'>(value && encoding === 'utf8' ? 'edit' : 'upload')
-  const [dragging, setDragging] = useState(false)
-  const fileInputRef = useRef<HTMLInputElement>(null)
-
   const ext = detectSecretFileExt(fileName)
   const isJsonFile = ext === 'json'
   const stats = useMemo(() => computeStats(value, encoding), [value, encoding])
@@ -103,14 +89,8 @@ export function SecretFileField({
   async function processFile(file: File) {
     try {
       const parsed = await readSecretUploadFile(file)
-      onChange({
-        value: parsed.content,
-        encoding: parsed.encoding,
-        fileName: file.name,
-      })
-      if (parsed.encoding === 'utf8') {
-        setMode('edit')
-      }
+      onChange({ value: parsed.content, encoding: parsed.encoding, fileName: file.name })
+      if (parsed.encoding === 'utf8') setMode('edit')
       toast.success(`Loaded "${file.name}" (${formatSecretFileSize(parsed.sizeBytes)}, ${parsed.encoding.toUpperCase()})`)
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Failed to read file.')
@@ -159,8 +139,8 @@ export function SecretFileField({
           </TabsList>
         </Tabs>
 
-        <div className="flex items-center gap-1.5 text-[10px] font-mono text-muted-foreground">
-          {value && (
+        <div className="flex items-center gap-1.5 text-[10px] font-mono text-muted-foreground tabular-nums">
+          {value ? (
             <>
               <span className="px-1.5 py-0.5 rounded bg-background border border-border/60 text-foreground">
                 {encoding === 'base64' ? 'BASE64 BIN' : 'UTF-8'}
@@ -168,76 +148,23 @@ export function SecretFileField({
               <span>{formatSecretFileSize(stats.bytes)}</span>
               {stats.lines > 0 && <span>· {stats.lines} lines</span>}
             </>
+          ) : (
+            <span>Max {formatSecretFileSize(VAULT_MAX_FILE_BYTES)}</span>
           )}
-          {!value && <span>Max {formatSecretFileSize(VAULT_MAX_FILE_BYTES)}</span>}
         </div>
       </div>
 
       {mode === 'upload' && (
-        <div
-          onDragOver={(e) => { e.preventDefault(); if (!disabled) setDragging(true) }}
-          onDragLeave={() => setDragging(false)}
-          onDrop={(e) => {
-            e.preventDefault()
-            setDragging(false)
-            if (disabled) return
-            const f = e.dataTransfer.files?.[0]
-            if (f) void processFile(f)
-          }}
-          className={`rounded-xl border border-dashed p-4 text-center transition-colors ${
-            dragging ? 'border-primary bg-primary/5' : 'border-border/80 bg-background/60 hover:bg-background/90'
-          }`}
-        >
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept={SECRET_FILE_ACCEPT}
-            disabled={disabled}
-            aria-label="Upload secret file"
-            onChange={(e) => {
-              const f = e.target.files?.[0]
-              if (f) void processFile(f)
-              e.target.value = ''
-            }}
-            className="hidden"
-          />
-          <FileText className="w-5 h-5 mx-auto text-primary/80 mb-1.5" />
-          <p className="text-xs font-medium text-foreground">
-            Drop key, config, markdown, or JSON file here
-          </p>
-          <p className="text-[10px] text-muted-foreground mt-0.5">
-            .txt, .md, .json, .pem, .key, .pub, .env, .yaml, .toml, .conf, .asc (max 2 MiB)
-          </p>
-          <div className="mt-2.5 flex items-center justify-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={disabled}
-              onClick={() => fileInputRef.current?.click()}
-              className="h-7 text-[11px] gap-1"
-            >
-              <Upload className="w-3 h-3" /> Choose File
-            </Button>
-            {onLoadCurrent && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={disabled || loadingCurrent}
-                onClick={onLoadCurrent}
-                className="h-7 text-[11px]"
-              >
-                {loadingCurrent ? 'Loading...' : 'Load Current Content'}
-              </Button>
-            )}
-          </div>
-          {encoding === 'base64' && value && (
-            <p className="mt-2 text-[10px] text-amber-600 dark:text-amber-400 font-mono">
-              Binary file staged in Base64 ({formatSecretFileSize(stats.bytes)}).
-            </p>
-          )}
-        </div>
+        <SecretFileDropzone
+          value={value}
+          encoding={encoding}
+          bytes={stats.bytes}
+          disabled={disabled}
+          accept={SECRET_FILE_ACCEPT}
+          onProcessFile={(f) => { void processFile(f) }}
+          onLoadCurrent={onLoadCurrent}
+          loadingCurrent={loadingCurrent}
+        />
       )}
 
       {mode === 'edit' && (
@@ -247,23 +174,24 @@ export function SecretFileField({
               <Label className="text-[11px] font-semibold text-foreground mr-1">
                 File Content <span className="text-rose-500">*</span>
               </Label>
-              {showTemplates && FILE_TEMPLATES.map((tpl) => (
-                <button
-                  key={tpl.label}
-                  type="button"
-                  disabled={disabled}
-                  onClick={() => {
-                    onChange({
-                      value: tpl.content,
-                      encoding: 'utf8',
-                      fileName: fileName.trim() ? undefined : tpl.fileName,
-                    })
-                  }}
-                  className="px-1.5 py-0.5 rounded border border-border/60 bg-background hover:border-primary/40 hover:text-primary text-[10px] font-mono transition-colors cursor-pointer"
-                >
-                  {tpl.label}
-                </button>
-              ))}
+              {showTemplates &&
+                FILE_TEMPLATES.map((tpl) => (
+                  <button
+                    key={tpl.label}
+                    type="button"
+                    disabled={disabled}
+                    onClick={() =>
+                      onChange({
+                        value: tpl.content,
+                        encoding: 'utf8',
+                        fileName: fileName.trim() ? undefined : tpl.fileName,
+                      })
+                    }
+                    className="px-1.5 py-0.5 rounded border border-border/60 bg-background hover:border-primary/40 hover:text-primary text-[10px] font-mono transition-colors cursor-pointer"
+                  >
+                    {tpl.label}
+                  </button>
+                ))}
             </div>
 
             <div className="flex items-center gap-1.5">
@@ -276,7 +204,7 @@ export function SecretFileField({
                   onClick={handleFormatJson}
                   className="h-6 px-2 text-[10px] gap-1"
                 >
-                  <Sparkles className="w-3 h-3" /> Format JSON
+                  <Code2 className="w-3 h-3" /> Format JSON
                 </Button>
               )}
               {onLoadCurrent && (
@@ -304,14 +232,10 @@ export function SecretFileField({
 
           {encoding === 'base64' ? (
             <div className="p-3 rounded-lg bg-background border border-amber-500/30 text-[11px] text-muted-foreground flex items-center justify-between gap-2">
-              <span>Binary Base64 payload loaded ({formatSecretFileSize(stats.bytes)}). Switch to text or upload another file to replace.</span>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => onChange({ value: '', encoding: 'utf8' })}
-                className="h-6 text-[10px] shrink-0"
-              >
+              <span>
+                Binary Base64 payload loaded ({formatSecretFileSize(stats.bytes)}). Switch to text or upload another file to replace.
+              </span>
+              <Button type="button" variant="outline" size="sm" onClick={() => onChange({ value: '', encoding: 'utf8' })} className="h-6 text-[10px] shrink-0">
                 Switch to Text
               </Button>
             </div>
@@ -326,14 +250,18 @@ export function SecretFileField({
           )}
 
           {jsonState && (
-            <div className={`flex items-center gap-1.5 text-[10px] px-2 py-1 rounded-md border ${
-              jsonState.valid
-                ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-600 dark:text-emerald-400'
-                : 'bg-amber-500/10 border-amber-500/25 text-amber-600 dark:text-amber-400'
-            }`}>
+            <div
+              className={`flex items-center gap-1.5 text-[10px] px-2 py-1 rounded-md border ${
+                jsonState.valid
+                  ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-600 dark:text-emerald-400'
+                  : 'bg-amber-500/10 border-amber-500/25 text-amber-600 dark:text-amber-400'
+              }`}
+            >
               {jsonState.valid ? <CheckCircle2 className="w-3 h-3 shrink-0" /> : <AlertTriangle className="w-3 h-3 shrink-0" />}
               {jsonState.valid ? (
-                <span className="inline-flex items-center gap-1"><Code2 className="w-3 h-3" /> Valid JSON syntax</span>
+                <span className="inline-flex items-center gap-1">
+                  <Code2 className="w-3 h-3" /> Valid JSON syntax
+                </span>
               ) : (
                 <span className="truncate">JSON note: {jsonState.error} (still savable as template/JSONC)</span>
               )}

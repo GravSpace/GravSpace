@@ -113,7 +113,7 @@ export function getLatencyBadge(status: string, latencyMs: number) {
     return {
       label: 'Offline',
       color: 'bg-rose-500/10 text-rose-500 dark:text-rose-400 border-rose-500/20',
-      dot: 'bg-rose-500 animate-pulse',
+      dot: 'bg-rose-500',
     }
   }
   if (latencyMs <= 60) {

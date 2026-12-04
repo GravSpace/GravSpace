@@ -1,29 +1,12 @@
 import { useState, useMemo } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { Folder, File, Download, Share2, Tag, Lock, Clock, Trash2, MoreHorizontal, ChevronUp, Network, UploadCloud } from 'lucide-react'
-import { formatSize, formatDate, getFileIcon, isPreviewable, getDisplayName } from './bucketTableHelpers'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '../ui/table'
-import { Button } from '../ui/button'
+import { File, ChevronUp, Loader2 } from 'lucide-react'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table'
 import { Checkbox } from '../ui/checkbox'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '../ui/dropdown-menu'
-import { Badge } from '../ui/badge'
-import { FolderFederationBadge } from './FederationBadge'
 import { useBatchOperations } from './useBatchOperations'
 import { BulkActionsBar } from './BulkActionsBar'
 import { BulkDeleteDialog } from './BulkDeleteDialog'
+import { FolderRow, ObjectRow } from './BucketObjectRows'
 import type { CrossServerShare } from '../federation/federationTypes'
 import type { GDriveBucketShare } from '../gdrive/gdriveTypes'
 import type { InboundFederationBinding } from './federationBadgeTypes'
@@ -95,28 +78,24 @@ export function BucketObjectTable({
   const [showBulkDeleteDialog, setShowBulkDeleteDialog] = useState(false)
   const batchOps = useBatchOperations(items, selectedItems, onSelectChange)
 
-  const allKeys = useMemo(() => {
-    return items.map((i) => (typeof i === 'string' ? i : i.Key))
-  }, [items])
-
+  const allKeys = useMemo(() => items.map((i) => (typeof i === 'string' ? i : i.Key)), [items])
   const allSelected = allKeys.length > 0 && allKeys.every((k) => selectedItems.has(k))
   const isIndeterminate = !allSelected && allKeys.some((k) => selectedItems.has(k))
 
   if (loading && items.length === 0) {
     return (
-      <div className="flex-1 flex flex-col gap-3 animate-pulse">
-        {[...Array(8)].map((_, i) => (
-          <div key={i} className="h-12 bg-slate-200/40 dark:bg-slate-800/40 rounded-lg" />
-        ))}
+      <div className="rounded-xl border border-border bg-card h-48 flex items-center justify-center gap-2 text-sm text-muted-foreground">
+        <Loader2 className="w-4 h-4 animate-spin text-[#4FB8B2]" />
+        <span>Loading objects...</span>
       </div>
     )
   }
 
   return (
     <>
-      <div className="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden bg-card shadow-sm">
+      <div className="rounded-xl border border-border overflow-hidden bg-card shadow-2xs">
         <Table>
-          <TableHeader className="bg-muted/20">
+          <TableHeader className="bg-muted/30">
             <TableRow>
               <TableHead className="w-10">
                 {allKeys.length > 0 && (
@@ -127,288 +106,103 @@ export function BucketObjectTable({
                   />
                 )}
               </TableHead>
-            <TableHead className="text-xs font-bold uppercase tracking-wider">
-              <div className="flex items-center gap-2">
-                <span>Name</span>
-                {selectedItems.size > 0 && (
-                  <span className="text-[10px] normal-case font-mono font-medium text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full">
-                    {selectedItems.size} selected
-                  </span>
-                )}
-              </div>
-            </TableHead>
-            <TableHead className="text-xs font-bold uppercase tracking-wider text-right w-32 hidden md:table-cell">
-              Size
-            </TableHead>
-            <TableHead className="text-xs font-bold uppercase tracking-wider w-48 hidden lg:table-cell">
-              Last Modified
-            </TableHead>
-            <TableHead className="w-12 text-right" />
-          </TableRow>
-        </TableHeader>
-
-        <TableBody>
-          {/* Back folder row */}
-          {currentPrefix && (
-            <TableRow
-              onClick={onNavigateUp}
-              className="cursor-pointer hover:bg-muted/30 transition-colors"
-            >
-              <TableCell />
-              <TableCell className="font-medium text-sm flex items-center gap-2 text-muted-foreground">
-                <ChevronUp className="w-4 h-4" />
-                ..
-              </TableCell>
-              <TableCell />
-              <TableCell />
-              <TableCell />
-            </TableRow>
-          )}
-
-          {/* Folders */}
-          {folders.map((prefix) => {
-            const folderName = prefix.replace(currentPrefix, '').replace(/\/$/, '')
-            const pub = isPublic(prefix)
-            return (
-              <TableRow
-                key={prefix}
-                className={`group hover:bg-muted/30 transition-colors ${selectedItems.has(prefix) ? 'bg-primary/10 dark:bg-primary/15' : ''}`}
-              >
-                <TableCell
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    batchOps.toggleKey(prefix)
-                  }}
-                  className="w-10 px-3 cursor-pointer select-none"
-                >
-                  <div className="flex items-center justify-center pointer-events-none">
-                    <Checkbox
-                      checked={selectedItems.has(prefix)}
-                      tabIndex={-1}
-                      aria-label={`Select folder ${folderName}`}
-                    />
-                  </div>
-                </TableCell>
-                <TableCell onClick={() => onNavigate(prefix)} className="cursor-pointer">
-                  <div className="flex items-center gap-2.5">
-                    <div className="h-8 w-8 flex items-center justify-center rounded-lg bg-amber-500/10">
-                      <Folder className="w-4 h-4 text-amber-500" />
-                    </div>
-                    <span className="font-medium text-sm">{folderName}/</span>
-                    <FolderFederationBadge
-                      currentBucket={bucketName}
-                      folderPrefix={prefix}
-                      shares={shares}
-                      inboundShares={inboundShares}
-                      gdriveShares={gdriveShares}
-                      onDismissInbound={onDismissInbound}
-                    />
-                    {pub && (
-                      <Badge className="text-[8px] h-3.5 px-1 bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500/10 border-0">
-                        public
-                      </Badge>
-                    )}
-                  </div>
-                </TableCell>
-                <TableCell className="text-right text-xs text-muted-foreground hidden md:table-cell">—</TableCell>
-                <TableCell className="text-xs text-muted-foreground hidden lg:table-cell">—</TableCell>
-                <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button variant="ghost" size="icon" className="h-8 w-8 opacity-0 group-hover:opacity-100 transition-opacity">
-                        <MoreHorizontal className="w-4 h-4" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-52">
-                      <DropdownMenuItem onClick={() => onTogglePublic(prefix)}>
-                        {pub ? 'Make Private' : 'Make Public'}
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onClick={() => navigate({ to: '/admin/federation' })}>
-                        <Network className="w-4 h-4 mr-2 text-sky-500" /> View in Federation & Sync
-                      </DropdownMenuItem>
-                      {onShareToGDrive && (
-                        <DropdownMenuItem onClick={() => onShareToGDrive(prefix)}>
-                          <UploadCloud className="w-4 h-4 mr-2" /> Share Folder to gDrive
-                        </DropdownMenuItem>
-                      )}
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem
-                        onClick={() => onDelete(prefix)}
-                        className="text-destructive focus:text-destructive"
-                      >
-                        <Trash2 className="w-4 h-4 mr-2" /> Delete Folder
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </TableCell>
-              </TableRow>
-            )
-          })}
-
-          {/* Objects */}
-          {objects.map((obj) => {
-            const name = getDisplayName(obj.Key, currentPrefix)
-            const pub = isPublic(obj.Key)
-            const isDir = obj.ContentType === 'application/x-directory' || obj.Key.endsWith('/')
-            const itemKey = `${obj.Key}:${obj.VersionID || 'latest'}`
-            return (
-              <TableRow
-                key={itemKey}
-                className={`hover:bg-muted/30 transition-colors ${selectedItems.has(obj.Key) ? 'bg-primary/10 dark:bg-primary/15' : ''}`}
-              >
-                <TableCell
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    batchOps.toggleKey(obj.Key)
-                  }}
-                  className="w-10 px-3 cursor-pointer select-none"
-                >
-                  <div className="flex items-center justify-center pointer-events-none">
-                    <Checkbox
-                      checked={selectedItems.has(obj.Key)}
-                      tabIndex={-1}
-                      aria-label={`Select ${obj.Key}`}
-                    />
-                  </div>
-                </TableCell>
-                <TableCell
-                  className="cursor-pointer"
-                  onClick={() => {
-                    if (isDir) {
-                      onNavigate(obj.Key.endsWith('/') ? obj.Key : obj.Key + '/')
-                    } else if (isPreviewable(obj.Key)) {
-                      onPreview(obj)
-                    }
-                  }}
-                >
-                  <div className="flex items-center gap-2.5">
-                    <div className={`h-8 w-8 flex items-center justify-center rounded-lg shrink-0 ${isDir ? 'bg-amber-500/10' : 'bg-muted'}`}>
-                      {isDir ? <Folder className="w-4 h-4 text-amber-500" /> : getFileIcon(obj.Key)}
-                    </div>
-                    <div className="flex flex-col min-w-0">
-                      <span
-                        className={`text-sm font-medium truncate ${(isDir || isPreviewable(obj.Key)) ? 'hover:text-primary cursor-pointer' : ''}`}
-                        title={obj.Key}
-                      >
-                        {name}
-                      </span>
-                      <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
-                        {obj.ContentType && (
-                          <span className="text-[9px] text-muted-foreground font-mono">{obj.ContentType}</span>
-                        )}
-                        {showVersions && (
-                          <Badge
-                            variant={obj.IsLatest ? 'default' : 'secondary'}
-                            className={`text-[8px] h-3.5 px-1 font-mono tracking-wider ${
-                              obj.IsLatest
-                                ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30'
-                                : 'bg-muted text-muted-foreground border border-border/50'
-                            }`}
-                          >
-                            {obj.IsLatest ? 'latest' : `v: ${(obj.VersionID || '').slice(0, 8)}`}
-                          </Badge>
-                        )}
-                        {!showVersions && obj.VersionID && bucketInfo?.VersioningEnabled && (
-                          <span className="text-[9px] text-muted-foreground font-mono" title={`Version ID: ${obj.VersionID}`}>
-                            v: {obj.VersionID.slice(0, 8)}...
-                          </span>
-                        )}
-                        {pub && (
-                          <Badge className="text-[8px] h-3.5 px-1 bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500/10 border-0">
-                            public
-                          </Badge>
-                        )}
-                        {obj.LockMode && (
-                          <Badge variant="outline" className="text-[8px] h-3.5 px-1 border-amber-500/30 text-amber-600">
-                            <Lock className="w-2 h-2 mr-0.5" />
-                            {obj.LockMode}
-                          </Badge>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                </TableCell>
-                <TableCell className="text-right text-xs font-mono text-muted-foreground hidden md:table-cell">
-                  {formatSize(obj.Size)}
-                </TableCell>
-                <TableCell className="text-xs text-muted-foreground hidden lg:table-cell">
-                  {formatDate(obj.ModTime || obj.LastModified)}
-                </TableCell>
-                <TableCell className="text-right">
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button variant="ghost" size="icon" className="h-8 w-8">
-                        <MoreHorizontal className="w-4 h-4" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-48">
-                      {!isDir && isPreviewable(obj.Key) && (
-                        <DropdownMenuItem onClick={() => onPreview(obj)}>
-                          Preview
-                        </DropdownMenuItem>
-                      )}
-                      <DropdownMenuItem onClick={() => onDownload(obj.Key, obj.VersionID)}>
-                        <Download className="w-4 h-4 mr-2" /> Download
-                      </DropdownMenuItem>
-                      {!isDir && (
-                        <DropdownMenuItem onClick={() => onShare(obj)}>
-                          <Share2 className="w-4 h-4 mr-2" /> Share / Presign
-                        </DropdownMenuItem>
-                      )}
-                      {!isDir && onShareToGDrive && (
-                        <DropdownMenuItem onClick={() => onShareToGDrive(obj.Key)}>
-                          <UploadCloud className="w-4 h-4 mr-2" /> Share to gDrive
-                        </DropdownMenuItem>
-                      )}
-                      <DropdownMenuItem onClick={() => onTogglePublic(obj.Key)}>
-                        {pub ? 'Make Private' : 'Make Public'}
-                      </DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem onClick={() => onTags(obj)}>
-                        <Tag className="w-4 h-4 mr-2" /> Tags
-                      </DropdownMenuItem>
-                      {bucketInfo?.ObjectLockEnabled && (
-                        <DropdownMenuItem onClick={() => onLock(obj)}>
-                          <Lock className="w-4 h-4 mr-2" /> Object Lock
-                        </DropdownMenuItem>
-                      )}
-                      {bucketInfo?.VersioningEnabled && (
-                        <DropdownMenuItem onClick={() => onVersionExplorer(obj)}>
-                          <Clock className="w-4 h-4 mr-2" /> Version History
-                        </DropdownMenuItem>
-                      )}
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem
-                        onClick={() => onDelete(obj.Key, obj.VersionID)}
-                        className="text-destructive focus:text-destructive"
-                      >
-                        <Trash2 className="w-4 h-4 mr-2" /> Delete
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </TableCell>
-              </TableRow>
-            )
-          })}
-
-          {/* Empty state */}
-          {folders.length === 0 && objects.length === 0 && !loading && (
-            <TableRow>
-              <TableCell colSpan={5}>
-                <div className="flex flex-col items-center justify-center py-14 text-center text-muted-foreground gap-3">
-                  <div className="h-16 w-16 rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-800 flex items-center justify-center">
-                    <File className="w-7 h-7 opacity-20" />
-                  </div>
-                  <div>
-                    <p className="text-sm font-medium">Empty folder</p>
-                    <p className="text-xs opacity-60 mt-1">Upload files or create a folder to get started</p>
-                  </div>
+              <TableHead className="text-xs font-semibold text-muted-foreground">
+                <div className="flex items-center gap-2">
+                  <span>Name</span>
+                  {selectedItems.size > 0 && (
+                    <span className="text-[11px] font-mono font-medium text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full tabular-nums">
+                      {selectedItems.size} selected
+                    </span>
+                  )}
                 </div>
-              </TableCell>
+              </TableHead>
+              <TableHead className="text-xs font-semibold text-muted-foreground text-right w-32 hidden md:table-cell">
+                Size
+              </TableHead>
+              <TableHead className="text-xs font-semibold text-muted-foreground w-48 hidden lg:table-cell">
+                Last Modified
+              </TableHead>
+              <TableHead className="w-12 text-right" />
             </TableRow>
-          )}
-        </TableBody>
-      </Table>
+          </TableHeader>
+
+          <TableBody>
+            {currentPrefix && (
+              <TableRow onClick={onNavigateUp} className="cursor-pointer hover:bg-muted/30 transition-colors">
+                <TableCell />
+                <TableCell className="font-medium text-sm flex items-center gap-2 text-muted-foreground">
+                  <ChevronUp className="w-4 h-4" />
+                  ..
+                </TableCell>
+                <TableCell />
+                <TableCell />
+                <TableCell />
+              </TableRow>
+            )}
+
+            {folders.map((prefix) => (
+              <FolderRow
+                key={prefix}
+                bucketName={bucketName}
+                prefix={prefix}
+                currentPrefix={currentPrefix}
+                selected={selectedItems.has(prefix)}
+                isPublicFolder={isPublic(prefix)}
+                shares={shares}
+                inboundShares={inboundShares}
+                gdriveShares={gdriveShares}
+                onDismissInbound={onDismissInbound}
+                onToggleSelect={batchOps.toggleKey}
+                onNavigate={onNavigate}
+                onTogglePublic={onTogglePublic}
+                onViewFederation={() => navigate({ to: '/admin/federation' })}
+                onShareToGDrive={onShareToGDrive}
+                onDelete={onDelete}
+              />
+            ))}
+
+            {objects.map((obj) => (
+              <ObjectRow
+                key={`${obj.Key}:${obj.VersionID || 'latest'}`}
+                obj={obj}
+                currentPrefix={currentPrefix}
+                selected={selectedItems.has(obj.Key)}
+                isPublicObj={isPublic(obj.Key)}
+                showVersions={showVersions}
+                bucketInfo={bucketInfo}
+                onToggleSelect={batchOps.toggleKey}
+                onNavigate={onNavigate}
+                onPreview={onPreview}
+                onDownload={onDownload}
+                onShare={onShare}
+                onShareToGDrive={onShareToGDrive}
+                onTogglePublic={onTogglePublic}
+                onTags={onTags}
+                onLock={onLock}
+                onVersionExplorer={onVersionExplorer}
+                onDelete={onDelete}
+              />
+            ))}
+
+            {folders.length === 0 && objects.length === 0 && !loading && (
+              <TableRow>
+                <TableCell colSpan={5}>
+                  <div className="flex flex-col items-center justify-center py-14 text-center text-muted-foreground gap-3">
+                    <div className="h-14 w-14 rounded-xl border border-dashed border-border flex items-center justify-center">
+                      <File className="w-6 h-6 opacity-30" />
+                    </div>
+                    <div>
+                      <p className="text-sm font-medium">Empty folder</p>
+                      <p className="text-xs text-muted-foreground mt-1">
+                        Upload files or create a folder to get started
+                      </p>
+                    </div>
+                  </div>
+                </TableCell>
+              </TableRow>
+            )}
+          </TableBody>
+        </Table>
       </div>
 
       <BulkActionsBar

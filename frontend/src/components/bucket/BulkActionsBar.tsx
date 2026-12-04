@@ -34,7 +34,7 @@ export function BulkActionsBar({
 
   return (
     <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 animate-in fade-in-0 slide-in-from-bottom-5 duration-200">
-      <div className="flex items-center gap-2 sm:gap-3 px-3 py-2 rounded-2xl bg-slate-900/95 dark:bg-slate-950/95 text-white border border-slate-700/80 shadow-[0_16px_40px_-8px_rgba(0,0,0,0.45)] backdrop-blur-xl ring-1 ring-white/10 max-w-[94vw] sm:max-w-2xl overflow-x-auto scrollbar-none">
+      <div className="flex items-center gap-2 sm:gap-3 px-3 py-2 rounded-2xl bg-slate-900 dark:bg-slate-950 text-white border border-slate-700 shadow-2xl max-w-[94vw] sm:max-w-2xl overflow-x-auto scrollbar-none">
         <div className="flex items-center gap-2.5 pl-1 pr-3 border-r border-slate-700/80 shrink-0">
           <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0 shadow-inner">
             <Layers className="w-4 h-4" />

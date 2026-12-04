@@ -37,7 +37,7 @@ export function MobileTopBar() {
   }
 
   return (
-    <div className="md:hidden sticky top-0 z-20 flex h-13 shrink-0 items-center justify-between gap-2 border-b bg-card/90 backdrop-blur-md px-3">
+    <div className="md:hidden sticky top-0 z-20 flex h-13 shrink-0 items-center justify-between gap-2 border-b border-border bg-card px-3">
       <div className="flex items-center gap-2 min-w-0">
         <SidebarTrigger
           className="h-9 w-9 shrink-0 rounded-lg border border-border/60 bg-background/70"

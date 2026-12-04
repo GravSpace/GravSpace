@@ -118,7 +118,7 @@ function PresignsPage() {
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden bg-slate-50/50 dark:bg-slate-950/50">
-      <header className="min-h-14 sm:min-h-16 h-auto py-2.5 sm:py-0 border-b bg-card/50 backdrop-blur-md px-3.5 sm:px-6 flex flex-wrap items-center justify-between gap-2.5 sticky top-0 z-10">
+      <header className="min-h-14 sm:min-h-16 h-auto py-2.5 sm:py-0 border-b border-border bg-card px-3.5 sm:px-6 flex flex-wrap items-center justify-between gap-2.5 sticky top-0 z-10">
         <div>
           <h1 className="text-base sm:text-lg font-semibold tracking-tight">Presigned Links</h1>
           <p className="hidden sm:block text-xs text-muted-foreground">Manage temporary signed object URLs.</p>
@@ -147,7 +147,7 @@ function PresignsPage() {
             const expired = isExpired(link.expires_at)
             const revoked = !!link.is_revoked
             return (
-              <div key={link.id} className={`rounded-xl border bg-card p-4 transition-all ${revoked ? 'opacity-40 bg-muted/20 border-destructive/20' : expired ? 'opacity-50' : 'hover:border-primary/20'}`}>
+              <div key={link.id} className={`rounded-xl border bg-card p-4 transition-colors ${revoked ? 'opacity-40 bg-muted/20 border-destructive/20' : expired ? 'opacity-50' : 'hover:border-primary/20'}`}>
                 <div className="flex items-center justify-between gap-4">
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 mb-1">
@@ -216,7 +216,7 @@ function PresignsPage() {
                   <button
                     key={m}
                     onClick={() => setMethod(m)}
-                    className={`px-4 py-2 rounded-lg border text-xs font-bold transition-all ${method === m ? 'border-primary bg-primary/10 text-primary' : 'border-slate-200 dark:border-slate-800 text-muted-foreground'}`}
+                    className={`px-4 py-2 rounded-lg border text-xs font-bold transition-colors ${method === m ? 'border-primary bg-primary/10 text-primary' : 'border-slate-200 dark:border-slate-800 text-muted-foreground'}`}
                   >
                     {m}
                   </button>
@@ -230,7 +230,7 @@ function PresignsPage() {
                   <button
                     key={opt.value}
                     onClick={() => setExpiresIn(opt.value)}
-                    className={`px-3 py-1.5 rounded-lg border text-xs font-medium transition-all ${expiresIn === opt.value ? 'border-primary bg-primary/10 text-primary' : 'border-slate-200 dark:border-slate-800 text-muted-foreground'}`}
+                    className={`px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors ${expiresIn === opt.value ? 'border-primary bg-primary/10 text-primary' : 'border-slate-200 dark:border-slate-800 text-muted-foreground'}`}
                   >
                     {opt.label}
                   </button>

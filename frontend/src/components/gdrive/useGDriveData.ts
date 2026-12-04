@@ -1,12 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
-import type {
-  GDriveBucketShare,
-  GDriveFileItem,
-  GDriveOverview,
-  GDriveQueueItem,
-  RoutingStrategy,
-} from './gdriveTypes'
+import type { GDriveFileItem, GDriveOverview, RoutingStrategy } from './gdriveTypes'
+import { useGDriveShares } from './useGDriveShares'
 
 interface UseGDriveParams {
   apiBase: string
@@ -16,15 +11,15 @@ interface UseGDriveParams {
 export function useGDriveData({ apiBase, authFetch }: UseGDriveParams) {
   const [overview, setOverview] = useState<GDriveOverview | null>(null)
   const [files, setFiles] = useState<GDriveFileItem[]>([])
-  const [shares, setShares] = useState<GDriveBucketShare[]>([])
-  const [queue, setQueue] = useState<GDriveQueueItem[]>([])
-  const [buckets, setBuckets] = useState<string[]>([])
   const [prefix, setPrefix] = useState('')
   const [search, setSearch] = useState('')
   const [accountFilter, setAccountFilter] = useState<string>('all')
   const [loading, setLoading] = useState(false)
   const [syncingDrive, setSyncingDrive] = useState(false)
   const [uploading, setUploading] = useState(false)
+
+  const shareOps = useGDriveShares({ apiBase, authFetch })
+  const { loadSharesAndQueue } = shareOps
 
   const loadOverview = useCallback(async () => {
     try {
@@ -43,24 +38,6 @@ export function useGDriveData({ apiBase, authFetch }: UseGDriveParams) {
       if (res.ok) setFiles((await res.json()) || [])
     } catch {}
   }, [apiBase, authFetch, prefix, search, accountFilter])
-
-  const loadSharesAndQueue = useCallback(async () => {
-    try {
-      const [sRes, qRes, bRes] = await Promise.all([
-        authFetch(`${apiBase}/admin/gdrive/shares`),
-        authFetch(`${apiBase}/admin/gdrive/queue`),
-        authFetch(`${apiBase}/admin/buckets`),
-      ])
-      if (sRes.ok) setShares((await sRes.json()) || [])
-      if (qRes.ok) setQueue((await qRes.json()) || [])
-      if (bRes.ok) {
-        const bData: any[] = (await bRes.json()) || []
-        setBuckets(
-          bData.map((b) => (typeof b === 'string' ? b : b.name || b.Name || '')).filter(Boolean),
-        )
-      }
-    } catch {}
-  }, [apiBase, authFetch])
 
   const refreshAll = useCallback(async () => {
     setLoading(true)
@@ -120,9 +97,7 @@ export function useGDriveData({ apiBase, authFetch }: UseGDriveParams) {
     }
     const { auth_url } = await res.json()
     const popup = window.open(auth_url, 'gdrive_oauth', 'width=540,height=680')
-    if (!popup) {
-      window.location.href = auth_url
-    }
+    if (!popup) window.location.href = auth_url
     return true
   }
 
@@ -205,10 +180,7 @@ export function useGDriveData({ apiBase, authFetch }: UseGDriveParams) {
         const fd = new FormData()
         if (prefix) fd.append('subdir', prefix)
         fd.append('file', file)
-        const res = await authFetch(`${apiBase}/admin/gdrive/files/upload`, {
-          method: 'POST',
-          body: fd,
-        })
+        const res = await authFetch(`${apiBase}/admin/gdrive/files/upload`, { method: 'POST', body: fd })
         if (!res.ok) {
           toast.error(`${file.name}: ${await res.text()}`)
           continue
@@ -264,50 +236,10 @@ export function useGDriveData({ apiBase, authFetch }: UseGDriveParams) {
     URL.revokeObjectURL(url)
   }
 
-  async function toggleShare(id: number, enabled: boolean) {
-    const res = await authFetch(`${apiBase}/admin/gdrive/shares/${id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ enabled }),
-    })
-    if (res.ok) await loadSharesAndQueue()
-  }
-
-  async function reconcileShare(id: number) {
-    const res = await authFetch(`${apiBase}/admin/gdrive/shares/${id}/reconcile`, { method: 'POST' })
-    if (!res.ok) {
-      toast.error(await res.text())
-      return
-    }
-    const { queued } = await res.json()
-    toast.success(`Queued ${queued} bucket object(s) to gDrive`)
-    await loadSharesAndQueue()
-  }
-
-  async function deleteShare(id: number) {
-    const res = await authFetch(`${apiBase}/admin/gdrive/shares/${id}`, { method: 'DELETE' })
-    if (res.ok) {
-      toast.success('Bucket-to-gDrive share deleted.')
-      await loadSharesAndQueue()
-    }
-  }
-
-  async function retryQueue() {
-    await authFetch(`${apiBase}/admin/gdrive/queue/retry`, { method: 'POST' })
-    await loadSharesAndQueue()
-  }
-
-  async function clearCompletedQueue() {
-    await authFetch(`${apiBase}/admin/gdrive/queue/completed`, { method: 'DELETE' })
-    await loadSharesAndQueue()
-  }
-
   return {
     overview,
     files,
-    shares,
-    queue,
-    buckets,
+    ...shareOps,
     prefix,
     setPrefix,
     search,
@@ -318,7 +250,6 @@ export function useGDriveData({ apiBase, authFetch }: UseGDriveParams) {
     syncingDrive,
     uploading,
     refreshAll,
-    loadSharesAndQueue,
     updateSettings,
     startOAuthConnect,
     connectManualAccount,
@@ -330,10 +261,5 @@ export function useGDriveData({ apiBase, authFetch }: UseGDriveParams) {
     createFolder,
     deleteFile,
     downloadFile,
-    toggleShare,
-    reconcileShare,
-    deleteShare,
-    retryQueue,
-    clearCompletedQueue,
   }
 }

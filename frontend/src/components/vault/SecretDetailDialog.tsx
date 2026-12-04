@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { ShieldAlert, Copy, Trash2, Download, Key } from 'lucide-react'
+import { ShieldAlert, Trash2 } from 'lucide-react'
 import { Tabs, TabsList, TabsTab } from '@ui-sdk/react/tabs'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../ui/dialog'
 import { Button } from '../ui/button'
@@ -8,14 +8,9 @@ import { Label } from '../ui/label'
 import { Switch } from '../ui/switch'
 import { Badge } from '../ui/badge'
 import { toast } from 'sonner'
-import {
-  TYPE_CONFIG,
-  type VaultSecret,
-  type SecretVersion,
-  getEnvTheme,
-  downloadKeyStoreCredentials,
-} from './vaultTypes'
+import { TYPE_CONFIG, type VaultSecret, type SecretVersion, getEnvTheme } from './vaultTypes'
 import { SecretFileOverview } from './SecretFileOverview'
+import { SecretKeystoreCard } from './SecretKeystoreCard'
 import { SecretRotateTab } from './SecretRotateTab'
 import { SecretVersionsTab } from './SecretVersionsTab'
 
@@ -43,11 +38,9 @@ export function SecretDetailDialog({
   const [activeTab, setActiveTab] = useState<'overview' | 'rotate' | 'versions'>('overview')
   const [versions, setVersions] = useState<SecretVersion[]>([])
   const [loadingVersions, setLoadingVersions] = useState(false)
-
   const [description, setDescription] = useState('')
   const [requiresApproval, setRequiresApproval] = useState(false)
   const [updatingMeta, setUpdatingMeta] = useState(false)
-
   const [revealedValue, setRevealedValue] = useState<string | null>(null)
   const [revealing, setRevealing] = useState(false)
 
@@ -56,7 +49,7 @@ export function SecretDetailDialog({
       setDescription(secret.description || '')
       setRequiresApproval(secret.requires_approval)
       setRevealedValue(secret.value || null)
-      fetchVersions()
+      void fetchVersions()
     }
   }, [secret, open])
 
@@ -65,12 +58,8 @@ export function SecretDetailDialog({
     setLoadingVersions(true)
     try {
       const res = await authFetch(`${apiBase}/admin/vault/secrets/${secret.id}/versions`)
-      if (res.ok) {
-        setVersions(await res.json())
-      }
-    } catch {
-      // silent
-    } finally {
+      if (res.ok) setVersions(await res.json())
+    } catch {} finally {
       setLoadingVersions(false)
     }
   }
@@ -81,7 +70,6 @@ export function SecretDetailDialog({
       setRevealedValue(null)
       return
     }
-
     setRevealing(true)
     try {
       const res = await authFetch(`${apiBase}/admin/vault/secrets/${secret.id}/reveal`)
@@ -104,7 +92,6 @@ export function SecretDetailDialog({
   async function handleRollback(targetVersion: number) {
     if (!secret) return
     if (!window.confirm(`Rollback secret "${secret.name}" to version ${targetVersion}?`)) return
-
     try {
       const res = await authFetch(`${apiBase}/admin/vault/secrets/${secret.id}/rollback`, {
         method: 'POST',
@@ -115,7 +102,7 @@ export function SecretDetailDialog({
       toast.success(`Rolled back to version ${targetVersion}.`)
       setRevealedValue(null)
       onSecretUpdated()
-      fetchVersions()
+      void fetchVersions()
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : 'Error rolling back.')
     }
@@ -150,10 +137,10 @@ export function SecretDetailDialog({
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose() }}>
-      <DialogContent className="sm:max-w-xl rounded-2xl border border-slate-200 dark:border-slate-800 bg-card p-0 overflow-hidden shadow-xl max-h-[92vh] flex flex-col text-xs">
+      <DialogContent className="sm:max-w-xl rounded-2xl border border-border bg-card p-0 overflow-hidden shadow-xl max-h-[92vh] flex flex-col text-xs">
         <DialogHeader className="px-4 sm:px-6 py-4 border-b border-border/50 bg-muted/20 flex flex-row items-center justify-between shrink-0 pr-12">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-muted border border-border flex items-center justify-center shrink-0">
               <typeConf.icon className={`w-5 h-5 ${typeConf.color}`} />
             </div>
             <div className="min-w-0">
@@ -163,11 +150,11 @@ export function SecretDetailDialog({
                   <span className={`w-1.5 h-1.5 rounded-full ${envTheme.dot} mr-1 inline-block`} />
                   {secret.environment}
                 </Badge>
-                <Badge variant="outline" className="text-[10px] font-mono">
+                <Badge variant="outline" className="text-[10px] font-mono tabular-nums">
                   v{secret.current_version}
                 </Badge>
               </div>
-              <DialogDescription className="text-xs text-muted-foreground mt-0.5">
+              <DialogDescription className="text-xs text-muted-foreground mt-0.5 tabular-nums">
                 {typeConf.label} • Last updated {secret.updated_at.slice(0, 16)}
               </DialogDescription>
             </div>
@@ -191,7 +178,7 @@ export function SecretDetailDialog({
               </TabsTab>
               <TabsTab
                 value="versions"
-                className="h-7 text-xs px-3 rounded-md text-muted-foreground hover:text-foreground data-selected:bg-primary/10 data-selected:text-primary data-selected:font-semibold cursor-pointer"
+                className="h-7 text-xs px-3 rounded-md text-muted-foreground hover:text-foreground data-selected:bg-primary/10 data-selected:text-primary data-selected:font-semibold cursor-pointer tabular-nums"
               >
                 Version History ({versions.length})
               </TabsTab>
@@ -223,71 +210,7 @@ export function SecretDetailDialog({
                 <Switch checked={requiresApproval} onCheckedChange={setRequiresApproval} />
               </div>
 
-              {secret.secret_type === 'keystore' && secret.metadata && (
-                <div className="p-3.5 rounded-xl bg-muted/40 border border-border/60 space-y-2.5 text-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="font-semibold text-[11px] text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
-                      <Key className="w-3.5 h-3.5 text-amber-500" />
-                      KeyStore Parameters
-                    </span>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        downloadKeyStoreCredentials(secret)
-                        toast.success('Downloaded credentials text file')
-                      }}
-                      className="h-6 text-[10px] gap-1 px-2 border-border/60 hover:bg-card"
-                    >
-                      <Download className="w-3 h-3" /> Download Credentials (.txt)
-                    </Button>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-0.5 font-mono text-[11px]">
-                    {secret.metadata.key_alias && (
-                      <div className="p-2.5 rounded-lg bg-background border border-border/40 flex items-center justify-between">
-                        <div>
-                          <span className="text-[10px] text-muted-foreground block font-sans">Key Alias</span>
-                          <span className="text-foreground font-semibold select-all">{secret.metadata.key_alias}</span>
-                        </div>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => {
-                            navigator.clipboard.writeText(secret.metadata?.key_alias || '')
-                            toast.success('Key alias copied')
-                          }}
-                          className="h-6 w-6 p-0 text-muted-foreground hover:text-foreground"
-                          title="Copy Alias"
-                        >
-                          <Copy className="w-3 h-3" />
-                        </Button>
-                      </div>
-                    )}
-                    {secret.metadata.store_password && (
-                      <div className="p-2.5 rounded-lg bg-background border border-border/40 flex items-center justify-between">
-                        <div>
-                          <span className="text-[10px] text-muted-foreground block font-sans">Store Password</span>
-                          <span className="text-foreground font-semibold select-all">{secret.metadata.store_password}</span>
-                        </div>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => {
-                            navigator.clipboard.writeText(secret.metadata?.store_password || '')
-                            toast.success('Store password copied')
-                          }}
-                          className="h-6 w-6 p-0 text-muted-foreground hover:text-foreground"
-                          title="Copy Password"
-                        >
-                          <Copy className="w-3 h-3" />
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
+              <SecretKeystoreCard secret={secret} />
 
               <div className="space-y-1.5">
                 <Label className="text-xs font-semibold">Description</Label>
@@ -321,7 +244,7 @@ export function SecretDetailDialog({
               onRotated={() => {
                 setRevealedValue(null)
                 onSecretUpdated()
-                fetchVersions()
+                void fetchVersions()
                 setActiveTab('overview')
               }}
             />

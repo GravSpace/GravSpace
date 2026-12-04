@@ -112,7 +112,7 @@ export function SharesTable({
         </div>
       )}
 
-      <div className="rounded-xl border border-border/70 bg-card/80 backdrop-blur-xs shadow-xs overflow-hidden">
+      <div className="rounded-xl border border-border bg-card shadow-2xs overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-xs">
             <thead className="bg-muted/35 border-b border-border/60">

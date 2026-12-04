@@ -103,7 +103,7 @@ export function VersionExplorerDialog({ object, bucketName, onClose, onDownload,
               {versions.map((v, i) => (
                 <div
                   key={v.VersionID}
-                  className={`flex items-center justify-between p-3.5 rounded-xl border transition-all ${
+                  className={`flex items-center justify-between p-3.5 rounded-xl border transition-colors ${
                     i === 0
                       ? 'bg-primary/5 border-primary/20'
                       : 'bg-card border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'

@@ -176,7 +176,7 @@ export function RestoreJobsPanel({
               <div className="space-y-1">
                 <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden">
                   <div
-                    className={`h-full transition-all duration-300 ${
+                    className={`h-full transition-[width] duration-300 ${
                       job.status === 'completed_with_errors'
                         ? 'bg-amber-500'
                         : job.status === 'cancelled'

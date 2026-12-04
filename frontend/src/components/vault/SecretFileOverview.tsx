@@ -154,7 +154,7 @@ export function SecretFileOverview({
 
       <div className="font-mono text-xs p-2.5 rounded-lg bg-background border border-border/40 select-all">
         {!revealedValue ? (
-          <span className="text-muted-foreground tracking-widest">
+          <span className="text-muted-foreground tracking-wider">
             ••••••••••••••••••••••••••••••••
           </span>
         ) : isBinaryFile ? (

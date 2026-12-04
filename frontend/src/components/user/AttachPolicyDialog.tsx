@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Check, CheckCircle2, Copy, Shield, XCircle } from 'lucide-react'
+import { Shield, XCircle } from 'lucide-react'
 import { toast } from 'sonner'
-import { Badge } from '../ui/badge'
 import { Button } from '../ui/button'
 import {
   Dialog,
@@ -23,6 +22,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs'
 import { Textarea } from '../ui/textarea'
 import { formatPolicyDocument, parsePolicyRecord } from '../policy/policyUtils'
+import { AttachTemplatePreview } from './AttachTemplatePreview'
 import type { Policy } from './userTypes'
 
 interface Props {
@@ -148,7 +148,7 @@ export function AttachPolicyDialog({
       <DialogContent className="sm:max-w-xl p-0 gap-0 flex flex-col max-h-[88dvh]">
         <DialogHeader className="px-5 py-4 border-b bg-muted/20 shrink-0 flex flex-row items-center gap-3 text-left">
           <div className="w-9 h-9 rounded-lg bg-muted border flex items-center justify-center shrink-0">
-            <Shield className="w-4 h-4 text-muted-foreground" />
+            <Shield className="w-4 h-4 text-[#4FB8B2]" />
           </div>
           <div className="min-w-0 flex-1">
             <DialogTitle className="text-base font-semibold tracking-tight">Attach policy</DialogTitle>
@@ -191,77 +191,12 @@ export function AttachPolicyDialog({
               </div>
 
               {selectedPolicy && (
-                <div className="space-y-3 min-w-0">
-                  <div className="rounded-lg border bg-muted/25 p-3 space-y-2.5 min-w-0">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-medium text-foreground">Effective statements</span>
-                      <span className="text-[11px] font-mono text-muted-foreground">
-                        Version {selectedPolicy.version || '2012-10-17'}
-                      </span>
-                    </div>
-                    {selectedPolicy.statement.length > 0 ? (
-                      <div className="space-y-2 min-w-0">
-                        {selectedPolicy.statement.map((stmt, idx) => {
-                          const isAllow = stmt.effect === 'Allow'
-                          return (
-                            <div
-                              key={idx}
-                              className="rounded-md border bg-background p-2.5 space-y-2 min-w-0"
-                            >
-                              <div className="flex items-center justify-between gap-2 min-w-0">
-                                <Badge
-                                  variant="outline"
-                                  className={
-                                    isAllow
-                                      ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 gap-1'
-                                      : 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-400 gap-1'
-                                  }
-                                >
-                                  {isAllow ? <CheckCircle2 className="w-3 h-3" /> : <XCircle className="w-3 h-3" />}
-                                  {stmt.effect}
-                                </Badge>
-                                <span className="text-[11px] font-mono text-muted-foreground truncate">
-                                  Resource: <span className="text-foreground">{stmt.resource}</span>
-                                </span>
-                              </div>
-                              <div className="flex flex-wrap gap-1 min-w-0">
-                                {stmt.action.map((act) => (
-                                  <code
-                                    key={act}
-                                    className="rounded border bg-muted/50 px-1.5 py-0.5 text-[11px] font-mono text-foreground"
-                                  >
-                                    {act}
-                                  </code>
-                                ))}
-                              </div>
-                            </div>
-                          )
-                        })}
-                      </div>
-                    ) : (
-                      <p className="text-xs text-muted-foreground">No permission statements defined.</p>
-                    )}
-                  </div>
-
-                  <div className="space-y-1.5 min-w-0">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-medium text-muted-foreground">Policy document</span>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="h-7 px-2 text-xs gap-1"
-                        onClick={handleCopyPreview}
-                      >
-                        {copied ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
-                        {copied ? 'Copied' : 'Copy JSON'}
-                      </Button>
-                    </div>
-                    <pre className="w-full min-w-0 max-h-44 overflow-auto rounded-lg border bg-muted/40 p-3 font-mono text-[11px] leading-relaxed text-foreground">
-                      {formattedJson}
-                    </pre>
-                  </div>
-                </div>
+                <AttachTemplatePreview
+                  selectedPolicy={selectedPolicy}
+                  formattedJson={formattedJson}
+                  copied={copied}
+                  onCopy={handleCopyPreview}
+                />
               )}
             </TabsContent>
 
@@ -284,13 +219,7 @@ export function AttachPolicyDialog({
                   <Label htmlFor="inline-policy-json" className="text-xs font-medium">
                     JSON policy document
                   </Label>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="h-7 px-2 text-xs"
-                    onClick={handleFormatInline}
-                  >
+                  <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={handleFormatInline}>
                     Format JSON
                   </Button>
                 </div>
@@ -326,11 +255,7 @@ export function AttachPolicyDialog({
             type="button"
             size="sm"
             onClick={handleSubmit}
-            disabled={
-              tab === 'template'
-                ? !selectedTemplate
-                : !inlineName.trim() || Boolean(inlineJsonError)
-            }
+            disabled={tab === 'template' ? !selectedTemplate : !inlineName.trim() || Boolean(inlineJsonError)}
           >
             Attach policy
           </Button>

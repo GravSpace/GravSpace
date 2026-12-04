@@ -57,7 +57,7 @@ function SettingsPage() {
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden bg-slate-50/50 dark:bg-slate-950/50">
-      <header className="min-h-14 sm:min-h-16 h-auto py-2.5 sm:py-0 border-b bg-card/50 backdrop-blur-md px-3.5 sm:px-6 flex flex-wrap items-center justify-between gap-2.5 sticky top-0 z-10">
+      <header className="min-h-14 sm:min-h-16 h-auto py-2.5 sm:py-0 border-b border-border bg-card px-3.5 sm:px-6 flex flex-wrap items-center justify-between gap-2.5 sticky top-0 z-10">
         <div>
           <h1 className="text-base sm:text-lg font-semibold tracking-tight">System Settings</h1>
           <p className="hidden sm:block text-xs text-muted-foreground">Configure global server and storage parameters.</p>
@@ -85,39 +85,39 @@ function SettingsPage() {
 
           <TabsContent value="general" className="space-y-6">
             <div className="rounded-xl border bg-card p-4 sm:p-5 space-y-3">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
+              <h3 className="text-xs font-semibold text-muted-foreground flex items-center gap-2">
                 <Server className="w-3.5 h-3.5" /> System Information
               </h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                 <div>
-                  <span className="text-muted-foreground block text-[10px] uppercase font-bold tracking-wider">Application</span>
+                  <span className="text-muted-foreground block text-[11px] font-medium">Application</span>
                   <span className="font-semibold text-foreground">GravSpace Cloud Storage</span>
                 </div>
                 <div>
-                  <span className="text-muted-foreground block text-[10px] uppercase font-bold tracking-wider">Current Version</span>
+                  <span className="text-muted-foreground block text-[11px] font-medium">Current Version</span>
                   <span className="font-mono font-semibold text-primary">v{currentVersion}</span>
                 </div>
                 <div>
-                  <span className="text-muted-foreground block text-[10px] uppercase font-bold tracking-wider">Engine Core</span>
+                  <span className="text-muted-foreground block text-[11px] font-medium">Engine Core</span>
                   <span className="font-semibold text-foreground">Rust Axum &amp; Turso libSQL</span>
                 </div>
                 <div>
-                  <span className="text-muted-foreground block text-[10px] uppercase font-bold tracking-wider">Architecture</span>
+                  <span className="text-muted-foreground block text-[11px] font-medium">Architecture</span>
                   <span className="font-semibold text-foreground">S3 Multi-Tenant Object Storage</span>
                 </div>
               </div>
             </div>
 
             <div className="rounded-xl border bg-card p-5 space-y-4">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
+              <h3 className="text-xs font-semibold text-muted-foreground flex items-center gap-2">
                 <Server className="w-3.5 h-3.5" /> Server Configuration
               </h3>
               <div className="space-y-2">
-                <Label className="text-[10px] uppercase tracking-wider font-bold text-muted-foreground">Region</Label>
+                <Label className="text-xs font-medium text-muted-foreground">Region</Label>
                 <Input value={settings.region || ''} onChange={(e) => set('region', e.target.value)} placeholder="us-east-1" className="h-10" />
               </div>
               <div className="space-y-2">
-                <Label className="text-[10px] uppercase tracking-wider font-bold text-muted-foreground">Max Upload Size (MB)</Label>
+                <Label className="text-xs font-medium text-muted-foreground">Max Upload Size (MB)</Label>
                 <Input type="number" value={settings.max_upload_mb || ''} onChange={(e) => set('max_upload_mb', Number(e.target.value))} placeholder="1024" className="h-10" />
               </div>
             </div>
@@ -125,7 +125,7 @@ function SettingsPage() {
 
           <TabsContent value="storage" className="space-y-6">
             <div className="rounded-xl border bg-card p-5 space-y-4">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Deduplication &amp; Compression</h3>
+              <h3 className="text-xs font-semibold text-muted-foreground">Deduplication &amp; Compression</h3>
               <div className="flex items-center justify-between">
                 <div className="space-y-0.5">
                   <Label className="text-sm font-bold">Enable Deduplication</Label>
@@ -145,9 +145,9 @@ function SettingsPage() {
 
           <TabsContent value="security" className="space-y-6">
             <div className="rounded-xl border bg-card p-5 space-y-4">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Authentication</h3>
+              <h3 className="text-xs font-semibold text-muted-foreground">Authentication</h3>
               <div className="space-y-2">
-                <Label className="text-[10px] uppercase tracking-wider font-bold text-muted-foreground">Token Expiry (Hours)</Label>
+                <Label className="text-xs font-medium text-muted-foreground">Token Expiry (Hours)</Label>
                 <Input type="number" value={settings.token_expiry_hours || ''} onChange={(e) => set('token_expiry_hours', Number(e.target.value))} placeholder="24" className="h-10" />
               </div>
               <div className="flex items-center justify-between border-t pt-4">
@@ -162,14 +162,14 @@ function SettingsPage() {
 
           <TabsContent value="integrations" className="space-y-6">
             <div className="rounded-xl border bg-card p-5 space-y-4">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
+              <h3 className="text-xs font-semibold text-muted-foreground flex items-center gap-2">
                 <SlackIcon className="w-3.5 h-3.5" /> Slack Notifications
               </h3>
               <p className="text-xs text-muted-foreground">
                 Receive alerts for critical system events like Lifecycle Failures and Mass Deletions.
               </p>
               <div className="space-y-2">
-                <Label className="text-[10px] uppercase tracking-wider font-bold text-muted-foreground">Webhook URL</Label>
+                <Label className="text-xs font-medium text-muted-foreground">Webhook URL</Label>
                 <Input
                   id="webhook-url"
                   value={settings.slack_webhook_url || ''}

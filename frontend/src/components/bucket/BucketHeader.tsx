@@ -96,7 +96,7 @@ export function BucketHeader({
     : 0
 
   return (
-    <header className="min-h-14 sm:min-h-16 h-auto py-2.5 sm:py-0 border-b bg-card/50 backdrop-blur-md px-3.5 sm:px-6 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 sticky top-0 z-10">
+    <header className="min-h-14 sm:min-h-16 h-auto py-2.5 sm:py-0 border-b border-border bg-card px-3.5 sm:px-6 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 sticky top-0 z-10">
       <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1 overflow-hidden">
         <Button
           variant="ghost"
@@ -145,7 +145,7 @@ export function BucketHeader({
         {bucketInfo?.VersioningEnabled && (
           <Badge
             variant="outline"
-            className="hidden sm:flex text-[9px] h-5 py-0 px-1.5 uppercase tracking-wider font-extrabold border-violet-500/30 text-violet-500 shrink-0 gap-1 items-center"
+            className="hidden sm:flex text-[10px] h-5 py-0 px-1.5 font-medium border-[#4FB8B2]/35 text-[#4FB8B2] shrink-0 gap-1 items-center"
           >
             <Clock className="w-2.5 h-2.5" /> Versioned
           </Badge>
@@ -155,15 +155,15 @@ export function BucketHeader({
       <div className="flex flex-wrap items-center gap-2 sm:gap-3 w-full sm:w-auto justify-end" suppressHydrationWarning>
         {!!(bucketInfo?.QuotaBytes && bucketInfo.QuotaBytes > 0) && (
           <div className="hidden md:flex flex-col gap-1 w-48 mr-2">
-            <div className="flex justify-between items-center text-[10px] font-bold uppercase tracking-wider">
-              <span className="text-slate-500">Usage</span>
-              <span className={usagePercentage > 90 ? 'text-rose-500' : 'text-slate-600'}>
+            <div className="flex justify-between items-center text-[11px] font-medium tabular-nums">
+              <span className="text-muted-foreground">Usage</span>
+              <span className={usagePercentage > 90 ? 'text-rose-500' : 'text-foreground'}>
                 {formatSize(bucketInfo.CurrentSize || 0)} / {formatSize(bucketInfo.QuotaBytes)}
               </span>
             </div>
-            <div className="h-1.5 w-full bg-slate-200/50 dark:bg-slate-800/50 rounded-full overflow-hidden">
+            <div className="h-1.5 w-full bg-muted rounded-full overflow-hidden">
               <div
-                className={`h-full transition-all ${
+                className={`h-full transition-[width] ${
                   usagePercentage > 90 ? 'bg-rose-500' : usagePercentage > 75 ? 'bg-amber-500' : 'bg-emerald-500'
                 }`}
                 style={{ width: `${usagePercentage}%` }}
@@ -191,8 +191,8 @@ export function BucketHeader({
             variant={showVersions ? 'secondary' : 'outline'}
             size="sm"
             onClick={onToggleShowVersions}
-            className={`h-9 border-slate-200 dark:border-slate-800 text-xs gap-1.5 ${
-              showVersions ? 'bg-violet-500/15 text-violet-600 dark:text-violet-400 border-violet-500/30' : ''
+            className={`h-9 border-border text-xs gap-1.5 ${
+              showVersions ? 'bg-[#4FB8B2]/15 text-[#173A40] dark:text-[#4FB8B2] border-[#4FB8B2]/40' : ''
             }`}
             title={showVersions ? 'Hide older object versions' : 'Show all object versions'}
             aria-label="Toggle object versions"
@@ -233,7 +233,7 @@ export function BucketHeader({
             <Button
               size="sm"
               disabled={activeTransfersCount > 0}
-              className="h-9 bg-primary hover:bg-primary/90 shadow-xs transition-all duration-200 active:scale-95"
+              className="h-9 bg-primary hover:bg-primary/90 shadow-xs transition-colors"
             >
               {activeTransfersCount > 0 ? (
                 <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />

@@ -1,28 +1,14 @@
 import { useState, useEffect } from 'react'
-import {
-  Plus,
-  Sparkles,
-  Lock,
-  ShieldAlert,
-  ChevronDown,
-  ClipboardPaste,
-} from 'lucide-react'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from '../ui/dialog'
+import { Plus, ShieldAlert } from 'lucide-react'
+import { Dialog, DialogContent, DialogFooter } from '../ui/dialog'
 import { Button } from '../ui/button'
 import { Input } from '../ui/input'
 import { Label } from '../ui/label'
-import { Textarea } from '../ui/textarea'
 import { Switch } from '../ui/switch'
 import { toast } from 'sonner'
-import {
-  TYPE_CONFIG,
-  type VaultEnvironment,
-  type VaultProject,
-  type SecretType,
-  getEnvTheme,
-} from './vaultTypes'
-import { SecretFileField } from './SecretFileField'
-import { Folder } from '#/lib/iconsax-adapter'
+import { TYPE_CONFIG, type VaultEnvironment, type VaultProject, type SecretType } from './vaultTypes'
+import { CreateSecretHeader } from './CreateSecretHeader'
+import { CreateSecretTypeFields } from './CreateSecretTypeFields'
 
 interface Props {
   open: boolean
@@ -34,6 +20,14 @@ interface Props {
   apiBase: string
   authFetch: (url: string, init?: RequestInit) => Promise<Response>
   onSecretCreated: () => void
+}
+
+const NAME_PLACEHOLDERS: Record<SecretType, string> = {
+  kv: 'e.g. DATABASE_URL',
+  agent_token: 'e.g. AGENT_PAYMENT_BOT',
+  file: 'e.g. service-account.json',
+  keystore: 'e.g. release-keystore.jks',
+  certificate: 'e.g. wildcard.domain.crt',
 }
 
 export function CreateSecretDialog({
@@ -48,18 +42,19 @@ export function CreateSecretDialog({
   onSecretCreated,
 }: Props) {
   const [targetEnv, setTargetEnv] = useState<string>(
-    currentEnv === 'all' ? environments[0]?.slug || 'development' : currentEnv
+    currentEnv === 'all' ? environments[0]?.slug || 'development' : currentEnv,
   )
   const [targetProject, setTargetProject] = useState<string>(
-    currentProject === 'all' ? (projects?.[0]?.slug || 'default') : (currentProject || 'default')
+    currentProject === 'all' ? projects?.[0]?.slug || 'default' : currentProject || 'default',
   )
 
   useEffect(() => {
     if (open) {
       setTargetEnv(currentEnv === 'all' ? environments[0]?.slug || 'development' : currentEnv)
-      setTargetProject(currentProject === 'all' ? (projects?.[0]?.slug || 'default') : (currentProject || 'default'))
+      setTargetProject(currentProject === 'all' ? projects?.[0]?.slug || 'default' : currentProject || 'default')
     }
   }, [open, currentEnv, currentProject, environments, projects])
+
   const [activeType, setActiveType] = useState<SecretType>('kv')
   const [name, setName] = useState('')
   const [value, setValue] = useState('')
@@ -67,21 +62,16 @@ export function CreateSecretDialog({
   const [tagsStr, setTagsStr] = useState('')
   const [requiresApproval, setRequiresApproval] = useState(false)
   const [submitting, setSubmitting] = useState(false)
-
-  // Keystore specific fields
   const [keyAlias, setKeyAlias] = useState('')
   const [storePassword, setStorePassword] = useState('')
   const [keyPassword, setKeyPassword] = useState('')
-
-  // Certificate specific fields
   const [certPem, setCertPem] = useState('')
   const [privateKeyPem, setPrivateKeyPem] = useState('')
   const [fileEncoding, setFileEncoding] = useState<'utf8' | 'base64'>('utf8')
 
   function handleGenerateAgentToken() {
     const raw = crypto.randomUUID().replace(/-/g, '') + crypto.randomUUID().replace(/-/g, '')
-    const token = `agy_sec_${raw.slice(0, 48)}`
-    setValue(token)
+    setValue(`agy_sec_${raw.slice(0, 48)}`)
     toast.success('Generated high-entropy agent token')
   }
 
@@ -126,40 +116,25 @@ export function CreateSecretDialog({
         toast.error('KeyStore binary file or payload is required.')
         return
       }
-      metadata = {
-        key_alias: keyAlias.trim(),
-        store_password: storePassword,
-        key_password: keyPassword || storePassword,
-      }
+      metadata = { key_alias: keyAlias.trim(), store_password: storePassword, key_password: keyPassword || storePassword }
     } else if (activeType === 'certificate') {
       if (!certPem.trim()) {
         toast.error('Certificate PEM is required.')
         return
       }
-      finalValue = JSON.stringify({
-        certificate: certPem.trim(),
-        private_key: privateKeyPem.trim(),
-      })
+      finalValue = JSON.stringify({ certificate: certPem.trim(), private_key: privateKeyPem.trim() })
     } else if (activeType === 'file') {
       if (!finalValue.trim()) {
         toast.error('Secret file content is required.')
         return
       }
-      metadata = {
-        file_name: name.trim(),
-        encoding: fileEncoding,
-      }
-    } else {
-      if (!finalValue.trim()) {
-        toast.error('Secret value is required.')
-        return
-      }
+      metadata = { file_name: name.trim(), encoding: fileEncoding }
+    } else if (!finalValue.trim()) {
+      toast.error('Secret value is required.')
+      return
     }
 
-    const tags = tagsStr
-      .split(',')
-      .map((t) => t.trim())
-      .filter((t) => t.length > 0)
+    const tags = tagsStr.split(',').map((t) => t.trim()).filter(Boolean)
 
     setSubmitting(true)
     try {
@@ -178,12 +153,10 @@ export function CreateSecretDialog({
           requires_approval: requiresApproval,
         }),
       })
-
       if (!res.ok) {
         const err = await res.json().catch(() => ({}))
         throw new Error(err.message || 'Failed to create secret')
       }
-
       toast.success(`Secret "${name}" secured in ${targetEnv}.`)
       onSecretCreated()
       resetForm()
@@ -194,69 +167,21 @@ export function CreateSecretDialog({
     }
   }
 
-  const currentEnvObj = environments.find((e) => e.slug === targetEnv)
-  const envTheme = getEnvTheme(currentEnvObj?.color)
-
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) resetForm() }}>
-      <DialogContent className="w-full max-w-[calc(100vw-2rem)] sm:max-w-3xl rounded-2xl border border-border/80 bg-card p-0 overflow-hidden shadow-2xl max-h-[92vh] flex flex-col text-xs">
-        <DialogHeader className="px-5 py-3.5 border-b border-border/50 bg-muted/20 flex flex-row items-center justify-between shrink-0 pr-12">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary shrink-0 shadow-2xs">
-              <Lock className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <DialogTitle className="text-sm font-semibold tracking-tight text-foreground">
-                  Add New Secret
-                </DialogTitle>
-                {projects && projects.length > 0 && (
-                  <div className="relative inline-flex items-center">
-                    <Folder size={11} variant="Linear" className="w-3 h-3 absolute left-2 pointer-events-none text-muted-foreground shrink-0" />
-                    <select
-                      value={targetProject}
-                      onChange={(e) => setTargetProject(e.target.value)}
-                      className="h-5 pl-6 pr-5 rounded-full text-[10px] font-semibold border border-border/80 bg-muted/60 text-foreground appearance-none cursor-pointer transition-colors focus:outline-none focus:ring-1 focus:ring-primary"
-                      title="Target Project"
-                    >
-                      {projects.map((p) => (
-                        <option key={p.slug} value={p.slug} className="bg-popover text-popover-foreground">
-                          {p.name}
-                        </option>
-                      ))}
-                    </select>
-                    <ChevronDown className="w-2.5 h-2.5 absolute right-1.5 pointer-events-none opacity-60" />
-                  </div>
-                )}
-                <div className="relative inline-flex items-center">
-                  <select
-                    value={targetEnv}
-                    onChange={(e) => setTargetEnv(e.target.value)}
-                    className={`h-5 pl-2 pr-5 rounded-full text-[10px] font-semibold font-mono border appearance-none cursor-pointer transition-colors ${envTheme.badge} focus:outline-none focus:ring-1 focus:ring-primary`}
-                    title="Target Environment"
-                  >
-                    {environments.map((e) => (
-                      <option key={e.slug} value={e.slug} className="bg-popover text-popover-foreground font-sans">
-                        ● {e.name}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown className="w-2.5 h-2.5 absolute right-1.5 pointer-events-none opacity-60" />
-                </div>
-              </div>
-              <DialogDescription className="text-[11px] text-muted-foreground mt-0.5 truncate">
-                Encrypted at rest with AES-256-GCM authenticated encryption.
-              </DialogDescription>
-            </div>
-          </div>
-        </DialogHeader>
+      <DialogContent className="w-full max-w-[calc(100vw-2rem)] sm:max-w-3xl rounded-2xl border border-border bg-card p-0 overflow-hidden shadow-2xl max-h-[92vh] flex flex-col text-xs">
+        <CreateSecretHeader
+          projects={projects}
+          targetProject={targetProject}
+          onChangeProject={setTargetProject}
+          environments={environments}
+          targetEnv={targetEnv}
+          onChangeEnv={setTargetEnv}
+        />
 
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto px-5 py-3.5 space-y-3.5 text-xs">
-          {/* Secret Type Selector */}
           <div className="space-y-1.5">
-            <Label className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-              Secret Category
-            </Label>
+            <Label className="text-[11px] font-semibold text-muted-foreground">Secret Category</Label>
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 p-1 rounded-xl bg-muted/40 border border-border/60">
               {(['kv', 'agent_token', 'file', 'keystore', 'certificate'] as const).map((type) => {
                 const conf = TYPE_CONFIG[type]
@@ -267,10 +192,11 @@ export function CreateSecretDialog({
                     key={type}
                     type="button"
                     onClick={() => setActiveType(type)}
-                    className={`py-2 px-1.5 rounded-lg text-center transition-all flex flex-col items-center gap-1 cursor-pointer select-none ${isSelected
-                      ? 'bg-card text-foreground border border-border shadow-2xs font-semibold'
-                      : 'text-muted-foreground hover:text-foreground hover:bg-muted/50 border border-transparent'
-                      }`}
+                    className={`py-2 px-1.5 rounded-lg text-center transition-colors flex flex-col items-center gap-1 cursor-pointer select-none ${
+                      isSelected
+                        ? 'bg-card text-foreground border border-border shadow-2xs font-semibold'
+                        : 'text-muted-foreground hover:text-foreground hover:bg-muted/50 border border-transparent'
+                    }`}
                   >
                     <Icon className={`w-3.5 h-3.5 ${isSelected ? 'text-primary' : conf.color}`} />
                     <span className="text-[11px] leading-tight truncate w-full">{conf.label}</span>
@@ -285,23 +211,7 @@ export function CreateSecretDialog({
               <Label className="text-xs font-semibold flex items-center gap-1 text-foreground">
                 Secret Name / Key <span className="text-rose-500">*</span>
               </Label>
-              <Input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder={
-                  activeType === 'kv'
-                    ? 'e.g. DATABASE_URL'
-                    : activeType === 'agent_token'
-                      ? 'e.g. AGENT_PAYMENT_BOT'
-                      : activeType === 'file'
-                        ? 'e.g. service-account.json'
-                        : activeType === 'keystore'
-                          ? 'e.g. release-keystore.jks'
-                          : 'e.g. wildcard.domain.crt'
-                }
-                className="h-8 font-mono text-xs"
-                required
-              />
+              <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={NAME_PLACEHOLDERS[activeType]} className="h-8 font-mono text-xs" required />
             </div>
 
             <div className="space-y-1">
@@ -310,111 +220,34 @@ export function CreateSecretDialog({
             </div>
           </div>
 
-          {activeType === 'file' && (
-            <SecretFileField
-              fileName={name}
-              value={value}
-              encoding={fileEncoding}
-              disabled={submitting}
-              onChange={({ value: nextVal, encoding: nextEnc, fileName }) => {
-                setValue(nextVal)
-                setFileEncoding(nextEnc)
-                if (fileName) setName(fileName)
-              }}
-            />
-          )}
+          <CreateSecretTypeFields
+            activeType={activeType}
+            name={name}
+            value={value}
+            fileEncoding={fileEncoding}
+            keyAlias={keyAlias}
+            storePassword={storePassword}
+            keyPassword={keyPassword}
+            certPem={certPem}
+            privateKeyPem={privateKeyPem}
+            submitting={submitting}
+            onChangeName={setName}
+            onChangeValue={setValue}
+            onChangeFileEncoding={setFileEncoding}
+            onChangeKeyAlias={setKeyAlias}
+            onChangeStorePassword={setStorePassword}
+            onChangeKeyPassword={setKeyPassword}
+            onChangeCertPem={setCertPem}
+            onChangePrivateKeyPem={setPrivateKeyPem}
+            onGenerateAgentToken={handleGenerateAgentToken}
+            onUploadKeystoreFile={handleFileRead}
+          />
 
-          {activeType === 'kv' && (
-            <div className="space-y-1">
-              <div className="flex items-center justify-between">
-                <Label className="text-xs font-semibold text-foreground">Secret Value <span className="text-rose-500">*</span></Label>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    try {
-                      const text = await navigator.clipboard.readText()
-                      if (text) { setValue(text); toast.success('Pasted from clipboard') }
-                    } catch { }
-                  }}
-                  className="text-[10px] text-muted-foreground hover:text-primary flex items-center gap-1 transition-colors cursor-pointer"
-                >
-                  <ClipboardPaste className="w-3 h-3" /> <span>Paste</span>
-                </button>
-              </div>
-              <Textarea
-                value={value}
-                onChange={(e) => setValue(e.target.value)}
-                placeholder="Enter connection string, raw token, or key value..."
-                className="min-h-[85px] font-mono text-xs bg-zinc-950/30 border-border/60 resize-none leading-relaxed"
-                required
-              />
-            </div>
-          )}
-
-          {activeType === 'agent_token' && (
-            <div className="space-y-1">
-              <div className="flex items-center justify-between">
-                <Label className="text-xs font-semibold text-foreground">Agent Bearer Secret</Label>
-                <Button type="button" variant="outline" size="sm" onClick={handleGenerateAgentToken} className="h-6 text-[10px] gap-1 text-primary border-primary/30 hover:bg-primary/10">
-                  <Sparkles className="w-3 h-3" /> Auto-Generate Token
-                </Button>
-              </div>
-              <Input value={value} onChange={(e) => setValue(e.target.value)} placeholder="Click auto-generate or paste token..." className="h-8 font-mono text-xs" required />
-            </div>
-          )}
-
-          {activeType === 'keystore' && (
-            <div className="space-y-2.5 p-3 rounded-xl bg-muted/20 border border-border/50">
-              <div className="space-y-1">
-                <Label className="text-xs font-semibold text-foreground">Upload KeyStore (.jks, .p12, .keystore)</Label>
-                <Input
-                  type="file"
-                  onChange={(e) => { const f = e.target.files?.[0]; if (f) handleFileRead(f) }}
-                  className="h-8 text-xs file:mr-2 file:py-0.5 file:px-2 file:rounded-md file:border-0 file:text-[10px] file:bg-primary file:text-primary-foreground cursor-pointer"
-                />
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                <div className="space-y-1">
-                  <Label className="text-[11px] text-muted-foreground">Key Alias</Label>
-                  <Input value={keyAlias} onChange={(e) => setKeyAlias(e.target.value)} placeholder="my-key-alias" className="h-8 font-mono text-xs" />
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-[11px] text-muted-foreground">Store Password</Label>
-                  <Input type="password" value={storePassword} onChange={(e) => setStorePassword(e.target.value)} placeholder="••••••••" className="h-8 font-mono text-xs" />
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-[11px] text-muted-foreground">Key Password</Label>
-                  <Input type="password" value={keyPassword} onChange={(e) => setKeyPassword(e.target.value)} placeholder="(Same as store)" className="h-8 font-mono text-xs" />
-                </div>
-              </div>
-            </div>
-          )}
-
-          {activeType === 'certificate' && (
-            <div className="space-y-2">
-              <div className="space-y-1">
-                <Label className="text-xs font-semibold text-foreground">Certificate Body (PEM / CRT)</Label>
-                <Textarea value={certPem} onChange={(e) => setCertPem(e.target.value)} placeholder="-----BEGIN CERTIFICATE-----&#10;...&#10;-----END CERTIFICATE-----" className="min-h-[75px] font-mono text-xs resize-none" required />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs font-semibold text-foreground">Private Key (Optional)</Label>
-                <Textarea value={privateKeyPem} onChange={(e) => setPrivateKeyPem(e.target.value)} placeholder="-----BEGIN RSA PRIVATE KEY-----&#10;...&#10;-----END RSA PRIVATE KEY-----" className="min-h-[65px] font-mono text-xs resize-none" />
-              </div>
-            </div>
-          )}
-
-          {/* Description */}
           <div className="space-y-1">
             <Label className="text-xs font-semibold text-foreground">Description / Notes</Label>
-            <Input
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="e.g. Master database connection for billing services"
-              className="h-8 text-xs"
-            />
+            <Input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="e.g. Master database connection for billing services" className="h-8 text-xs" />
           </div>
 
-          {/* Privileged Access Management (PAM) Toggle */}
           <div className="p-2.5 rounded-xl bg-amber-500/5 border border-amber-500/20 flex items-center justify-between gap-3 hover:bg-amber-500/10 transition-colors">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-7 h-7 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center shrink-0">
@@ -429,11 +262,7 @@ export function CreateSecretDialog({
                 </p>
               </div>
             </div>
-            <Switch
-              checked={requiresApproval}
-              onCheckedChange={setRequiresApproval}
-              className="shrink-0 data-[state=checked]:bg-amber-500"
-            />
+            <Switch checked={requiresApproval} onCheckedChange={setRequiresApproval} className="shrink-0 data-[state=checked]:bg-amber-500" />
           </div>
 
           <DialogFooter className="pt-3 border-t border-border/50 flex items-center justify-end gap-2 shrink-0">

@@ -119,7 +119,7 @@ export function TagEditorDialog({ object, bucketName, onClose, authFetch, apiBas
                     <span className="text-xs text-muted-foreground flex-1 truncate">{tag.value}</span>
                     <button
                       onClick={() => removeTag(tag.key)}
-                      className="text-muted-foreground hover:text-destructive opacity-0 group-hover:opacity-100 transition-all"
+                      className="text-muted-foreground hover:text-destructive opacity-0 group-hover:opacity-100 transition-opacity"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>

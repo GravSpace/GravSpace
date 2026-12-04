@@ -83,7 +83,7 @@ export function PreviewContent({
         <div className="w-12 h-12 rounded-2xl bg-primary/10 flex items-center justify-center text-primary">
           <Loader2 className="w-6 h-6 animate-spin" />
         </div>
-        <span className="text-xs text-muted-foreground animate-pulse font-medium">Loading preview...</span>
+        <span className="text-xs text-muted-foreground font-medium">Loading preview...</span>
       </div>
     )
   }
@@ -173,7 +173,7 @@ export function PreviewContent({
       <div className="border border-border/60 rounded-xl bg-card shadow-xs overflow-hidden flex-1 min-h-0 flex flex-col">
         <div className="overflow-auto flex-1 min-h-0">
           <table className="w-full text-xs">
-            <thead className="bg-muted/80 backdrop-blur-xs sticky top-0 border-b z-10">
+            <thead className="bg-muted sticky top-0 border-b z-10">
               <tr>
                 {csvRows[0].map((header, colIdx) => (
                   <th key={colIdx} className="px-4 py-2.5 text-left font-bold text-muted-foreground uppercase border-r last:border-0">

@@ -57,7 +57,7 @@ export function NewKeyDialog({
       <DialogContent className="sm:max-w-md p-6">
         <DialogHeader>
           <div className="flex items-center gap-2 text-primary mb-1">
-            <Key className="w-5 h-5 text-indigo-500" />
+            <Key className="w-5 h-5 text-[#4FB8B2]" />
             <DialogTitle className="text-base font-bold">New Access Key Created</DialogTitle>
           </div>
           <DialogDescription className="text-xs text-muted-foreground">

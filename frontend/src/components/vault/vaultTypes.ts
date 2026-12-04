@@ -1,4 +1,4 @@
-import { KeyRound, Bot, Key, ShieldCheck, FileText, Folder, Smartphone, Globe, Server, Cpu, Shield, Box, Sparkles } from 'lucide-react'
+import { KeyRound, Bot, Key, ShieldCheck, FileText, Folder, Smartphone, Globe, Server, Cpu, Shield, Box, Zap } from 'lucide-react'
 
 export type SecretType = 'kv' | 'agent_token' | 'file' | 'keystore' | 'certificate'
 export type Environment = string
@@ -109,18 +109,18 @@ export const ENV_COLOR_MAP: Record<string, EnvColorTheme> = {
     ring: 'focus-visible:ring-emerald-500',
   },
   violet: {
-    dot: 'bg-violet-500',
-    badge: 'bg-violet-500/10 text-violet-600 dark:text-violet-400 border-violet-500/20',
-    border: 'border-violet-500/30',
-    bg: 'bg-violet-500/10',
-    ring: 'focus-visible:ring-violet-500',
+    dot: 'bg-cyan-500',
+    badge: 'bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 border-cyan-500/20',
+    border: 'border-cyan-500/30',
+    bg: 'bg-cyan-500/10',
+    ring: 'focus-visible:ring-cyan-500',
   },
   indigo: {
-    dot: 'bg-indigo-500',
-    badge: 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/20',
-    border: 'border-indigo-500/30',
-    bg: 'bg-indigo-500/10',
-    ring: 'focus-visible:ring-indigo-500',
+    dot: 'bg-[#4FB8B2]',
+    badge: 'bg-[#4FB8B2]/10 text-[#173A40] dark:text-[#4FB8B2] border-[#4FB8B2]/30',
+    border: 'border-[#4FB8B2]/30',
+    bg: 'bg-[#4FB8B2]/10',
+    ring: 'focus-visible:ring-[#4FB8B2]',
   },
   cyan: {
     dot: 'bg-cyan-500',
@@ -161,7 +161,7 @@ export function getProjectIcon(icon?: string) {
     case 'cpu': return Cpu
     case 'shield': return Shield
     case 'box': return Box
-    case 'sparkles': return Sparkles
+    case 'sparkles': return Zap
     default: return Folder
   }
 }
@@ -191,7 +191,7 @@ export const TYPE_CONFIG: Record<
   kv: {
     label: 'KV Secret',
     icon: KeyRound,
-    color: 'text-indigo-500',
+    color: 'text-[#4FB8B2]',
     desc: 'Key-Value pair or Environment variable',
   },
   agent_token: {
@@ -209,7 +209,7 @@ export const TYPE_CONFIG: Record<
   certificate: {
     label: 'Certificate',
     icon: ShieldCheck,
-    color: 'text-violet-500',
+    color: 'text-sky-500',
     desc: 'SSL/TLS Certificate (.crt, .pem) & Private Key',
   },
   file: {

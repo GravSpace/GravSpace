@@ -99,15 +99,15 @@ function StorageTooltip({ active, payload, label, selectedBucket }: any) {
   if (!data) return null
 
   return (
-    <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-popover/95 px-3 py-2 shadow-md backdrop-blur-xs text-popover-foreground text-xs min-w-[150px]">
-      <div className="text-[10px] text-muted-foreground font-medium mb-1 border-b border-border/40 pb-1">
+    <div className="rounded-lg border border-border bg-popover px-3 py-2 shadow-sm text-popover-foreground text-xs min-w-[150px]">
+      <div className="text-[11px] text-muted-foreground font-medium mb-1 border-b border-border pb-1 tabular-nums">
         {data.rawDate} ({label})
       </div>
-      <div className="flex items-center justify-between gap-3 font-mono text-xs">
-        <span className="font-semibold text-foreground">
+      <div className="flex items-center justify-between gap-3 font-mono text-xs tabular-nums">
+        <span className="font-medium text-foreground">
           {selectedBucket === 'all' ? 'Total Storage' : selectedBucket}:
         </span>
-        <span className="font-bold text-primary">
+        <span className="font-semibold text-foreground">
           {formatSize(selectedBucket === 'all' ? data.Total : data[selectedBucket] || 0)}
         </span>
       </div>
@@ -123,11 +123,11 @@ export function StorageGrowthChart({ storageHistory }: { storageHistory: Storage
     [storageHistory],
   )
 
-  const activeColor = selectedBucket === 'all' ? '#6366f1' : CHART_COLORS[allBuckets.indexOf(selectedBucket) % CHART_COLORS.length] || '#10b981'
+  const activeColor = selectedBucket === 'all' ? '#4FB8B2' : CHART_COLORS[allBuckets.indexOf(selectedBucket) % CHART_COLORS.length] || '#10b981'
 
   return (
-    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-card shadow-xs overflow-hidden flex flex-col">
-      <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
+    <div className="rounded-xl border border-border bg-card overflow-hidden flex flex-col">
+      <div className="px-4 py-3 border-b border-border flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <TrendingUp className="w-4 h-4 text-primary shrink-0" />
           <span className="text-xs font-bold tracking-tight">Storage Growth</span>
@@ -200,9 +200,9 @@ export function StorageGrowthChart({ storageHistory }: { storageHistory: Storage
             </AreaChart>
           </ResponsiveContainer>
         ) : (
-          <div className="flex flex-col items-center justify-center h-48 opacity-20 animate-pulse">
-            <BarChart3 className="w-10 h-10" />
-            <span className="text-[9px] italic mt-1">Loading storage history...</span>
+          <div className="flex flex-col items-center justify-center h-48 text-muted-foreground">
+            <BarChart3 className="w-8 h-8 opacity-40" />
+            <span className="text-xs mt-1">No storage history recorded</span>
           </div>
         )}
       </div>

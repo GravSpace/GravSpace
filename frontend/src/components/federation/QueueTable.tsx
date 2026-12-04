@@ -66,7 +66,7 @@ export function QueueTable({
 
   return (
     <div className="space-y-2.5">
-      <div className="px-3.5 py-2.5 rounded-xl border border-border/70 bg-card/80 backdrop-blur-xs shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+      <div className="px-3.5 py-2.5 rounded-xl border border-border bg-card shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-2.5">
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="p-1.5 rounded-lg bg-primary/10 text-primary shrink-0">
             <ShieldAlert className="w-4 h-4" />
@@ -134,7 +134,7 @@ export function QueueTable({
         })}
       </div>
 
-      <div className="rounded-xl border border-border/70 bg-card/80 backdrop-blur-xs shadow-xs overflow-hidden">
+      <div className="rounded-xl border border-border bg-card shadow-2xs overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-xs">
             <thead className="bg-muted/35 border-b border-border/60">
@@ -225,7 +225,7 @@ export function QueueTable({
                         </Badge>
                       )}
                       {item.status === 'syncing' && (
-                        <Badge className="text-[10px] bg-sky-500/10 text-sky-600 dark:text-sky-400 border-0 flex items-center gap-1 w-fit animate-pulse">
+                        <Badge className="text-[10px] bg-sky-500/10 text-sky-600 dark:text-sky-400 border-0 flex items-center gap-1 w-fit">
                           <RotateCw className="w-3 h-3 animate-spin" /> In Flight
                         </Badge>
                       )}

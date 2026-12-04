@@ -227,8 +227,8 @@ export function ManageEnvironmentsDialog({
                       key={c}
                       type="button"
                       onClick={() => setColor(c)}
-                      className={`w-6 h-6 rounded-full ${t.dot} flex items-center justify-center transition-all cursor-pointer ${
-                        isSelected ? 'ring-2 ring-foreground ring-offset-2 scale-110 shadow-xs' : 'opacity-80 hover:opacity-100'
+                      className={`w-6 h-6 rounded-full ${t.dot} flex items-center justify-center transition-opacity cursor-pointer ${
+                        isSelected ? 'ring-2 ring-foreground ring-offset-2 shadow-xs' : 'opacity-75 hover:opacity-100'
                       }`}
                       title={c}
                     >

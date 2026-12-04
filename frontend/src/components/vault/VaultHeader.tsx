@@ -63,7 +63,7 @@ export function VaultHeader({
           <button
             type="button"
             onClick={() => onTabChange('secrets')}
-            className={`px-3 py-1.5 rounded-md text-xs font-medium transition-all ${
+            className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
               activeTab === 'secrets'
                 ? 'bg-background text-foreground shadow-xs font-semibold'
                 : 'text-muted-foreground hover:text-foreground'
@@ -74,7 +74,7 @@ export function VaultHeader({
           <button
             type="button"
             onClick={() => onTabChange('pam')}
-            className={`px-3 py-1.5 rounded-md text-xs font-medium transition-all flex items-center gap-1.5 ${
+            className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors flex items-center gap-1.5 ${
               activeTab === 'pam'
                 ? 'bg-background text-foreground shadow-xs font-semibold'
                 : 'text-muted-foreground hover:text-foreground'
@@ -83,7 +83,7 @@ export function VaultHeader({
             <ShieldAlert className="w-3.5 h-3.5 text-amber-500" />
             <span>PAM Requests</span>
             {pendingRequestsCount > 0 && (
-              <span className="px-1.5 py-0.2 rounded-full bg-amber-500 text-white text-[9px] font-bold animate-pulse">
+              <span className="px-1.5 rounded-full bg-amber-500 text-white text-[10px] font-semibold tabular-nums">
                 {pendingRequestsCount}
               </span>
             )}

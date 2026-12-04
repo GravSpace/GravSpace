@@ -25,7 +25,7 @@ export function TransferManager() {
   if (!showTransferManager || transfers.length === 0) return null
 
   return (
-    <div className="fixed bottom-3 inset-x-3 sm:inset-x-auto sm:bottom-6 sm:right-6 sm:w-96 max-h-[70dvh] sm:max-h-[500px] flex flex-col bg-[#1e2329] border border-slate-700/50 rounded-xl shadow-2xl overflow-hidden z-50 transition-all duration-300">
+    <div className="fixed bottom-3 inset-x-3 sm:inset-x-auto sm:bottom-6 sm:right-6 sm:w-96 max-h-[70dvh] sm:max-h-[500px] flex flex-col bg-[#1e2329] border border-slate-700/50 rounded-xl shadow-2xl overflow-hidden z-50">
       {/* HEADER */}
       <header className="h-14 px-4 flex items-center justify-between border-b border-white/5 bg-white/[0.02]">
         <h2 className="text-sm font-bold text-slate-100 tracking-wide uppercase">
@@ -37,7 +37,7 @@ export function TransferManager() {
           ) && (
             <button
               onClick={clearCompleted}
-              className="p-1.5 rounded-full hover:bg-white/10 text-slate-400 hover:text-white transition-all"
+              className="p-1.5 rounded-full hover:bg-white/10 text-slate-400 hover:text-white transition-colors"
               title="Clear Completed"
             >
               <Trash2 className="w-4 h-4" />
@@ -45,7 +45,7 @@ export function TransferManager() {
           )}
           <button
             onClick={() => setShowTransferManager(false)}
-            className="p-1.5 rounded-full hover:bg-white/10 text-slate-400 hover:text-white transition-all"
+            className="p-1.5 rounded-full hover:bg-white/10 text-slate-400 hover:text-white transition-colors"
             title="Close"
           >
             <X className="w-4 h-4" />
@@ -69,9 +69,9 @@ export function TransferManager() {
       {/* FOOTER */}
       {activeTransfersCount > 0 && (
         <footer className="px-4 py-2 bg-primary/10 border-t border-primary/20">
-          <p className="text-[10px] font-bold text-primary uppercase text-center tracking-widest animate-pulse">
+          <p className="text-[11px] font-semibold text-primary text-center tabular-nums">
             Processing {activeTransfersCount} active transfer
-            {activeTransfersCount > 1 ? 's' : ''}...
+            {activeTransfersCount > 1 ? 's' : ''}
           </p>
         </footer>
       )}
@@ -130,11 +130,11 @@ function TransferRow({
             >
               {transfer.name}
             </h3>
-            <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-all">
+            <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
               {transfer.status === 'uploading' && transfer.isMultipart && (
                 <button
                   onClick={onPause}
-                  className="p-1 rounded hover:bg-amber-500/20 text-slate-400 hover:text-amber-400 transition-all"
+                  className="p-1 rounded hover:bg-amber-500/20 text-slate-400 hover:text-amber-400 transition-colors"
                   title="Pause"
                 >
                   <Pause className="w-3.5 h-3.5" />
@@ -143,7 +143,7 @@ function TransferRow({
               {transfer.status === 'paused' && (
                 <button
                   onClick={onResume}
-                  className="p-1 rounded hover:bg-emerald-500/20 text-slate-400 hover:text-emerald-400 transition-all"
+                  className="p-1 rounded hover:bg-emerald-500/20 text-slate-400 hover:text-emerald-400 transition-colors"
                   title="Resume"
                 >
                   <Play className="w-3.5 h-3.5" />
@@ -152,7 +152,7 @@ function TransferRow({
               {isActive ? (
                 <button
                   onClick={onRemove}
-                  className="p-1 rounded hover:bg-rose-500/20 text-slate-500 hover:text-rose-400 transition-all"
+                  className="p-1 rounded hover:bg-rose-500/20 text-slate-500 hover:text-rose-400 transition-colors"
                   title="Cancel"
                 >
                   <X className="w-3.5 h-3.5" />
@@ -160,7 +160,7 @@ function TransferRow({
               ) : (
                 <button
                   onClick={onRemove}
-                  className="p-1 rounded hover:bg-white/10 text-slate-500 hover:text-white transition-all"
+                  className="p-1 rounded hover:bg-white/10 text-slate-500 hover:text-white transition-colors"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -168,8 +168,8 @@ function TransferRow({
             </div>
           </div>
 
-          <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mt-0.5">
-            {transfer.type}:{' '}
+          <p className="text-[11px] font-medium text-muted-foreground mt-0.5">
+            {transfer.type === 'upload' ? 'Upload' : 'Download'}:{' '}
             <span className="text-slate-400">{transfer.bucket}</span>
           </p>
 
@@ -177,7 +177,7 @@ function TransferRow({
           <div className="mt-3 flex items-center gap-3">
             <div className="flex-1 h-1.5 bg-white/5 rounded-full overflow-hidden">
               <div
-                className={`h-full transition-all duration-300 ${
+                className={`h-full transition-[width] duration-300 ${
                   transfer.status === 'completed'
                     ? 'bg-emerald-500'
                     : transfer.status === 'error'

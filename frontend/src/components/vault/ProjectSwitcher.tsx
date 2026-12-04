@@ -61,7 +61,7 @@ export function ProjectSwitcher({
           type="button"
           role="combobox"
           aria-expanded={open}
-          className="h-8 px-2.5 rounded-lg border border-border/70 bg-card hover:bg-muted/40 transition-all flex items-center justify-between gap-2 text-xs font-medium cursor-pointer shadow-2xs group focus:outline-none focus:ring-1 focus:ring-primary min-w-[170px] max-w-[240px]"
+          className="h-8 px-2.5 rounded-lg border border-border/70 bg-card hover:bg-muted/40 transition-colors flex items-center justify-between gap-2 text-xs font-medium cursor-pointer shadow-2xs group focus:outline-none focus:ring-1 focus:ring-primary min-w-[170px] max-w-[240px]"
         >
           <div className="flex items-center gap-2 truncate">
             {currentProject === 'all' ? (
@@ -70,9 +70,9 @@ export function ProjectSwitcher({
               </div>
             ) : (
               <div
-                className={`w-5 h-5 rounded-md ${activeTheme?.bg || 'bg-indigo-500/10'} border ${activeTheme?.border || 'border-indigo-500/20'} flex items-center justify-center shrink-0`}
+                className={`w-5 h-5 rounded-md ${activeTheme?.bg || 'bg-[#4FB8B2]/10'} border ${activeTheme?.border || 'border-[#4FB8B2]/25'} flex items-center justify-center shrink-0`}
               >
-                <ActiveIcon className={`w-3 h-3 ${activeTheme?.dot.replace('bg-', 'text-') || 'text-indigo-500'}`} />
+                <ActiveIcon className={`w-3 h-3 ${activeTheme?.dot.replace('bg-', 'text-') || 'text-[#4FB8B2]'}`} />
               </div>
             )}
             <span className="truncate font-semibold text-foreground text-xs">

@@ -102,7 +102,7 @@ export function ConnectAccountDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) onClose() }}>
-      <DialogBackdrop className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px]" />
+      <DialogBackdrop className="fixed inset-0 z-50 bg-black/60" />
       <DialogContent className="fixed left-1/2 top-1/2 z-50 w-[min(34rem,calc(100%-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-popover p-5 text-popover-foreground shadow-2xl space-y-4 outline-none">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">

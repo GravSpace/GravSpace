@@ -40,8 +40,8 @@ export function ConfirmActionDialog({
         }
       }}
     >
-      <AlertDialogBackdrop className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px] data-starting-style:opacity-0 data-ending-style:opacity-0 transition-opacity duration-150" />
-      <AlertDialogContent className="w-[min(26rem,calc(100%-2rem))] p-5 gap-3.5 rounded-xl border border-border bg-popover text-popover-foreground shadow-2xl outline-none data-starting-style:opacity-0 data-starting-style:scale-95 data-ending-style:opacity-0 data-ending-style:scale-95 transition-all duration-150">
+      <AlertDialogBackdrop className="fixed inset-0 z-50 bg-black/55 data-starting-style:opacity-0 data-ending-style:opacity-0 transition-opacity duration-150" />
+      <AlertDialogContent className="w-[min(26rem,calc(100%-2rem))] p-5 gap-3.5 rounded-xl border border-border bg-popover text-popover-foreground shadow-2xl outline-none data-starting-style:opacity-0 data-ending-style:opacity-0 transition-opacity duration-150">
         <div className="flex items-start gap-3">
           <div className="h-9 w-9 rounded-lg bg-rose-500/10 border border-rose-500/20 flex items-center justify-center text-rose-500 shrink-0">
             <AlertTriangle className="w-4 h-4" aria-hidden="true" />
