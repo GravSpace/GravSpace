@@ -1,14 +1,14 @@
 import { useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { useAuth } from '@/hooks/useAuth'
 import { useFederationStream } from '@/hooks/useFederationStream'
-import { Clock, FolderSync, Network, Plus, RefreshCw, Search, Server, UploadCloud, X } from 'lucide-react'
+import { Network, Plus, RefreshCw, Server, UploadCloud } from 'lucide-react'
 import { ConfirmActionDialog } from '@/components/federation/ConfirmActionDialog'
 import { ConnectPeerDialog } from '@/components/federation/ConnectPeerDialog'
 import { CreateShareDialog } from '@/components/federation/CreateShareDialog'
 import { FederationMetricsBanner } from '@/components/federation/FederationMetricsBanner'
+import { FederationTabsBar } from '@/components/federation/FederationTabsBar'
 import { GDriveQueueTable } from '@/components/federation/GDriveQueueTable'
 import { NodeNetworkCard } from '@/components/federation/NodeNetworkCard'
 import { PeerFormDialog } from '@/components/federation/PeerFormDialog'
@@ -64,20 +64,20 @@ function FederationPage() {
     activeTab === 'shares'
       ? 'Filter shares by rule name, local bucket, prefix, peer or gDrive target...'
       : activeTab === 'peers'
-      ? 'Filter peers by server name, endpoint URL, or health status...'
-      : 'Filter outbox tasks by object key, bucket, action, or error...'
+        ? 'Filter peers by server name, endpoint URL, or health status...'
+        : 'Filter outbox tasks by object key, bucket, action, or error...'
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden bg-slate-50/50 dark:bg-slate-950/50">
-      <header className="min-h-14 h-auto py-2.5 sm:py-0 border-b bg-card/70 backdrop-blur-md px-3.5 sm:px-6 flex flex-wrap items-center justify-between gap-2.5 sticky top-0 z-10 shrink-0">
+      <header className="min-h-14 h-auto py-2.5 sm:py-0 border-b border-border bg-card px-3.5 sm:px-6 flex flex-wrap items-center justify-between gap-2.5 sticky top-0 z-10 shrink-0">
         <div className="flex items-center gap-2.5 sm:gap-3">
-          <div className="p-2 rounded-xl bg-primary/10 text-primary shrink-0">
+          <div className="p-2 rounded-lg bg-muted/60 border border-border text-[#4FB8B2] shrink-0">
             <Network className="w-4 h-4" />
           </div>
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-sm font-bold tracking-tight text-foreground">Federation & Sync</h1>
-              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-full bg-primary/10 text-primary font-semibold">
+              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-full bg-muted border border-border text-muted-foreground font-medium">
                 Mesh Node
               </span>
             </div>
@@ -89,13 +89,13 @@ function FederationPage() {
 
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
           {isConnected ? (
-            <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-emerald-500 text-[11px] font-semibold shadow-xs">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+            <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-emerald-600 dark:text-emerald-400 text-[11px] font-semibold">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
               <span>Live Stream</span>
             </div>
           ) : (
-            <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-500/10 border border-slate-500/20 text-slate-400 text-[11px] font-medium">
-              <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
+            <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-muted border border-border text-muted-foreground text-[11px] font-medium">
+              <span className="w-1.5 h-1.5 rounded-full bg-muted-foreground/50" />
               <span>Connecting Stream...</span>
             </div>
           )}
@@ -128,78 +128,21 @@ function FederationPage() {
           failedQueueCount={failedQueueCount}
         />
 
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 pt-1">
-          <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-muted/60 border border-border/40 w-fit text-xs">
-            <button
-              type="button"
-              onClick={() => setActiveTab('shares')}
-              className={`px-3 py-1.5 rounded-lg font-medium transition-all flex items-center gap-1.5 cursor-pointer ${
-                activeTab === 'shares' ? 'bg-card text-foreground font-semibold shadow-xs' : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              <FolderSync className="w-3.5 h-3.5 text-primary" />
-              <span>Share Rules</span>
-              <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-muted font-bold">{totalSharesCount}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('peers')}
-              className={`px-3 py-1.5 rounded-lg font-medium transition-all flex items-center gap-1.5 cursor-pointer ${
-                activeTab === 'peers' ? 'bg-card text-foreground font-semibold shadow-xs' : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              <Server className="w-3.5 h-3.5 text-indigo-500" />
-              <span>Remote Peers</span>
-              <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-muted font-bold">{peers.length}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('queue')}
-              className={`px-3 py-1.5 rounded-lg font-medium transition-all flex items-center gap-1.5 cursor-pointer ${
-                activeTab === 'queue' ? 'bg-card text-foreground font-semibold shadow-xs' : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              <Clock className="w-3.5 h-3.5 text-amber-500" />
-              <span>Outbox & RTO Monitor</span>
-              {pendingQueueCount > 0 ? (
-                <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-amber-500 text-white font-bold animate-pulse">
-                  {pendingQueueCount}
-                </span>
-              ) : (
-                <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-muted font-bold">{totalQueueCount}</span>
-              )}
-            </button>
-          </div>
-
-          <div className="relative max-w-xs w-full">
-            <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
-            <Input
-              value={searchQuery}
-              onChange={(e) => {
-                setSearchQuery(e.target.value)
-                setQueuePage(1)
-                setGDriveQueuePage(1)
-              }}
-              placeholder={searchPlaceholder}
-              className="h-8 text-xs pl-8 pr-7 bg-card/60"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearchQuery('')
-                  setQueuePage(1)
-                  setGDriveQueuePage(1)
-                }}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
-        </div>
+        <FederationTabsBar
+          activeTab={activeTab}
+          onSelectTab={setActiveTab}
+          totalSharesCount={totalSharesCount}
+          peersCount={peers.length}
+          pendingQueueCount={pendingQueueCount}
+          totalQueueCount={totalQueueCount}
+          searchQuery={searchQuery}
+          searchPlaceholder={searchPlaceholder}
+          onSearchChange={(value) => {
+            setSearchQuery(value)
+            setQueuePage(1)
+            setGDriveQueuePage(1)
+          }}
+        />
 
         {activeTab === 'shares' && (
           <SharesTable
@@ -312,8 +255,8 @@ function FederationPage() {
           pendingDelete?.kind === 'peer'
             ? 'Removing this remote peer permanently deletes all cross-server share rules linked to it.'
             : pendingDelete?.kind === 'gdrive_share'
-            ? 'Deleting this gDrive share rule stops future automatic uploads. Files already uploaded in Google Drive remain intact.'
-            : 'Deleting this share rule stops future replication. Files already replicated on the remote peer remain intact.'
+              ? 'Deleting this gDrive share rule stops future automatic uploads. Files already uploaded in Google Drive remain intact.'
+              : 'Deleting this share rule stops future replication. Files already replicated on the remote peer remain intact.'
         }
         confirmLabel={pendingDelete?.kind === 'peer' ? 'Remove peer permanently' : 'Delete share rule'}
         confirmAgentHint={pendingDelete?.kind === 'peer' ? 'Removes the remote peer and its linked share rules' : 'Deletes the replication share rule'}

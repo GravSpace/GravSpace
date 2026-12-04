@@ -119,8 +119,8 @@ export const PRESETS = [
 ]
 
 export const COLOR_MAP: Record<string, { badge: string; bg: string; border: string; text: string; check: string }> = {
-  indigo: { badge: 'bg-indigo-500/10 border-indigo-500/20 text-indigo-600 dark:text-indigo-400', bg: 'bg-indigo-500/5 hover:bg-indigo-500/10', border: 'border-indigo-500/20 hover:border-indigo-500/40', text: 'text-indigo-600 dark:text-indigo-400', check: 'text-indigo-500' },
-  violet: { badge: 'bg-violet-500/10 border-violet-500/20 text-violet-600 dark:text-violet-400', bg: 'bg-violet-500/5 hover:bg-violet-500/10', border: 'border-violet-500/20 hover:border-violet-500/40', text: 'text-violet-600 dark:text-violet-400', check: 'text-violet-500' },
+  indigo: { badge: 'bg-[#4FB8B2]/10 border-[#4FB8B2]/25 text-[#173A40] dark:text-[#4FB8B2]', bg: 'bg-[#4FB8B2]/5 hover:bg-[#4FB8B2]/10', border: 'border-[#4FB8B2]/25 hover:border-[#4FB8B2]/45', text: 'text-[#173A40] dark:text-[#4FB8B2]', check: 'text-[#4FB8B2]' },
+  violet: { badge: 'bg-sky-500/10 border-sky-500/20 text-sky-600 dark:text-sky-400', bg: 'bg-sky-500/5 hover:bg-sky-500/10', border: 'border-sky-500/20 hover:border-sky-500/40', text: 'text-sky-600 dark:text-sky-400', check: 'text-sky-500' },
   amber: { badge: 'bg-amber-500/10 border-amber-500/20 text-amber-600 dark:text-amber-400', bg: 'bg-amber-500/5 hover:bg-amber-500/10', border: 'border-amber-500/20 hover:border-amber-500/40', text: 'text-amber-600 dark:text-amber-400', check: 'text-amber-500' },
   teal: { badge: 'bg-teal-500/10 border-teal-500/20 text-teal-600 dark:text-teal-400', bg: 'bg-teal-500/5 hover:bg-teal-500/10', border: 'border-teal-500/20 hover:border-teal-500/40', text: 'text-teal-600 dark:text-teal-400', check: 'text-teal-500' },
   sky: { badge: 'bg-sky-500/10 border-sky-500/20 text-sky-600 dark:text-sky-400', bg: 'bg-sky-500/5 hover:bg-sky-500/10', border: 'border-sky-500/20 hover:border-sky-500/40', text: 'text-sky-600 dark:text-sky-400', check: 'text-sky-500' },

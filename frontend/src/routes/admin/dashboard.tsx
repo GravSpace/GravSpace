@@ -122,7 +122,7 @@ function DashboardPage() {
       value: formatSize(stats.total_size || 0),
       sub: `${stats.total_buckets || 0} active buckets`,
       icon: Database,
-      accent: 'indigo',
+      accent: 'teal',
     },
     {
       label: 'Physical Size',
@@ -143,7 +143,7 @@ function DashboardPage() {
       value: (stats.total_buckets || 0).toLocaleString(),
       sub: 'Namespace containers',
       icon: Archive,
-      accent: 'violet',
+      accent: 'neutral',
     },
   ]
 
@@ -205,27 +205,27 @@ function DashboardPage() {
   })
 
   return (
-    <div className="flex-1 flex flex-col overflow-hidden bg-slate-50/50 dark:bg-slate-950/50">
-      <header className="min-h-14 sm:min-h-16 h-auto py-2.5 sm:py-0 border-b bg-card/50 backdrop-blur-md px-3.5 sm:px-6 flex flex-wrap items-center justify-between gap-2.5 sticky top-0 z-10">
+    <div className="flex-1 flex flex-col overflow-hidden bg-background">
+      <header className="min-h-14 py-2 sm:py-2.5 border-b border-border bg-card px-4 sm:px-6 flex flex-wrap items-center justify-between gap-2.5 sticky top-0 z-10">
         <div>
-          <h1 className="text-base sm:text-lg font-semibold tracking-tight">System Overview</h1>
-          <p className="hidden sm:block text-xs text-muted-foreground">Real-time health, operations, and telemetry metrics.</p>
+          <h1 className="text-base font-semibold tracking-tight">System Overview</h1>
+          <p className="hidden sm:block text-xs text-muted-foreground">Cluster health, operations, and telemetry metrics</p>
         </div>
         <div className="flex items-center gap-2 sm:gap-3">
-          <div className="flex items-center gap-2 px-2.5 py-1 rounded-full border border-slate-200 dark:border-slate-800 bg-background text-[11px] font-mono">
+          <div className="flex items-center gap-2 px-2.5 py-1 rounded-md border border-border bg-muted/40 text-xs font-mono">
             <span
               className={`h-2 w-2 rounded-full ${wsStatus === 'connected'
-                  ? 'bg-emerald-500 animate-pulse'
+                  ? 'bg-[#4FB8B2]'
                   : wsStatus === 'connecting'
-                    ? 'bg-amber-500 animate-ping'
+                    ? 'bg-amber-500'
                     : 'bg-rose-500'
                 }`}
             />
             <span
-              className={`capitalize font-bold ${wsStatus === 'connected'
-                  ? 'text-emerald-500'
+              className={`capitalize font-medium ${wsStatus === 'connected'
+                  ? 'text-foreground'
                   : wsStatus === 'connecting'
-                    ? 'text-amber-500'
+                    ? 'text-amber-600 dark:text-amber-400'
                     : 'text-rose-500'
                 }`}
             >
@@ -237,9 +237,9 @@ function DashboardPage() {
             size="sm"
             onClick={fetchAllData}
             disabled={loading}
-            className="h-8 border-slate-200 dark:border-slate-800"
+            className="h-8"
           >
-            <RefreshCw className={`w-3.5 h-3.5 mr-2 ${loading ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${loading ? 'animate-spin' : ''}`} />
             Sync
           </Button>
         </div>

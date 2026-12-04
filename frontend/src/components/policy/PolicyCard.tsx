@@ -21,23 +21,23 @@ export function PolicyCard({ policy, onView, onDelete }: Props) {
   const stmtCount = policy.statement?.length ?? 0
 
   return (
-    <div className="group rounded-xl border border-slate-200 dark:border-slate-800 bg-card shadow-xs hover:shadow-md hover:border-primary/30 transition-all duration-300">
+    <div className="group rounded-xl border border-border bg-card shadow-2xs hover:border-primary/35 transition-colors">
       <div
         className="flex items-center justify-between px-5 py-3.5 cursor-pointer"
         onClick={() => setExpanded(!expanded)}
       >
         <div className="flex items-center gap-3 min-w-0">
-          <div className="h-9 w-9 rounded-lg bg-gradient-to-br from-indigo-500/15 to-violet-500/15 border border-indigo-500/20 flex items-center justify-center shrink-0 group-hover:from-indigo-500/25 group-hover:to-violet-500/25 transition-colors duration-300">
-            <FileText className="w-4 h-4 text-indigo-500" />
+          <div className="h-9 w-9 rounded-lg bg-muted/60 border border-border flex items-center justify-center shrink-0">
+            <FileText className="w-4 h-4 text-[#4FB8B2]" />
           </div>
           <div className="flex flex-col min-w-0">
             <div className="flex items-center gap-2">
-              <span className="font-mono text-sm font-bold truncate tracking-tight">{policy.name}</span>
-              <Badge variant="outline" className="text-[8px] h-4 py-0 px-1.5 uppercase tracking-widest font-extrabold border-slate-300 dark:border-slate-700 text-muted-foreground shrink-0">
+              <span className="font-mono text-sm font-semibold truncate tracking-tight">{policy.name}</span>
+              <Badge variant="outline" className="text-[10px] h-4.5 py-0 px-1.5 font-medium border-border text-muted-foreground shrink-0">
                 Global
               </Badge>
             </div>
-            <span className="text-[10px] text-muted-foreground mt-0.5 uppercase tracking-wider opacity-50">
+            <span className="text-[11px] text-muted-foreground mt-0.5">
               {stmtCount} {stmtCount === 1 ? 'statement' : 'statements'} · {effects.join(' + ')}
             </span>
           </div>
@@ -57,7 +57,7 @@ export function PolicyCard({ policy, onView, onDelete }: Props) {
           <Button
             variant="ghost"
             size="icon"
-            className="h-7 w-7 text-muted-foreground hover:text-indigo-500 hover:bg-indigo-500/10"
+            className="h-7 w-7 text-muted-foreground hover:text-[#4FB8B2] hover:bg-[#4FB8B2]/10"
             onClick={() => onView(policy)}
             title="View JSON"
           >
@@ -79,7 +79,7 @@ export function PolicyCard({ policy, onView, onDelete }: Props) {
       {expanded && (
         <div className="border-t border-slate-100 dark:border-slate-800/80 px-5 py-4 space-y-2.5">
           <div className="flex items-center justify-between mb-3">
-            <span className="text-[9px] font-bold uppercase tracking-widest text-muted-foreground">Policy Statements</span>
+            <span className="text-[11px] font-semibold text-muted-foreground">Policy Statements</span>
             <Button
               variant="ghost"
               size="sm"
@@ -106,7 +106,7 @@ export function PolicyCard({ policy, onView, onDelete }: Props) {
                   ) : (
                     <XCircle className="w-3.5 h-3.5 text-red-500 shrink-0" />
                   )}
-                  <span className={`text-[10px] font-bold uppercase tracking-widest ${stmt.effect === 'Allow' ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
+                  <span className={`text-[11px] font-semibold ${stmt.effect === 'Allow' ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
                     {stmt.effect}
                   </span>
                   <span className="text-[9px] text-muted-foreground font-mono truncate ml-auto opacity-60">

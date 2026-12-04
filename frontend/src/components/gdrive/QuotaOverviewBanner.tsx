@@ -107,13 +107,13 @@ export function QuotaOverviewBanner({ summary, accounts = [], rootFolderName = '
         <div className="h-2 w-full rounded-full bg-muted overflow-hidden flex">
           {drivePct > 0 && (
             <div
-              className="h-full bg-sky-500 transition-all duration-300"
+              className="h-full bg-sky-500 transition-[width] duration-300"
               style={{ width: `${Math.max(drivePct, 1)}%` }}
             />
           )}
           {trashPct > 0 && (
             <div
-              className="h-full bg-amber-500 transition-all duration-300"
+              className="h-full bg-amber-500 transition-[width] duration-300"
               style={{ width: `${Math.max(trashPct, 0.5)}%` }}
             />
           )}

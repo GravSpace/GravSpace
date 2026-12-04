@@ -68,7 +68,7 @@ export function BucketCorsTab({ bucketName, rules: initialRules, authFetch, apiB
 
       {corsRules.length === 0 && (
         <div className="text-center py-8 border-2 border-dashed rounded-xl text-muted-foreground opacity-50">
-          <Globe className="w-8 h-8 mx-auto mb-2 text-indigo-500" />
+          <Globe className="w-8 h-8 mx-auto mb-2 text-[#4FB8B2]" />
           <p className="text-xs">No CORS rules configured</p>
         </div>
       )}

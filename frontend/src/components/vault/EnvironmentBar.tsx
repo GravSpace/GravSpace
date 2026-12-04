@@ -26,7 +26,7 @@ export function EnvironmentBar({
         <button
           type="button"
           onClick={() => onSelectEnv('all')}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer ${
+          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
             currentEnv === 'all'
               ? 'bg-primary/10 text-primary border border-primary/30 shadow-2xs font-semibold'
               : 'text-muted-foreground hover:text-foreground hover:bg-muted/40 border border-transparent'
@@ -53,7 +53,7 @@ export function EnvironmentBar({
               key={env.id || env.slug}
               type="button"
               onClick={() => onSelectEnv(env.slug)}
-              className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer ${
+              className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
                 isSelected
                   ? 'bg-card text-foreground border border-border shadow-xs font-semibold'
                   : 'text-muted-foreground hover:text-foreground hover:bg-muted/40 border border-transparent'

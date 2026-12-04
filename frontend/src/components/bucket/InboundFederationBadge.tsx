@@ -93,9 +93,9 @@ export function InboundBucketBadge({
           <Badge
             variant="outline"
             onClick={(e) => e.stopPropagation()}
-            className={`text-[9px] h-4.5 py-0 px-2 rounded-full font-medium shrink-0 gap-1 flex items-center cursor-default outline-none select-none shadow-2xs transition-all ${
+            className={`text-[10px] h-4.5 py-0 px-2 rounded-full font-medium shrink-0 gap-1 flex items-center cursor-default outline-none select-none transition-colors ${
               hasTwoWay
-                ? 'border-indigo-500/30 text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 hover:bg-indigo-500/15'
+                ? 'border-[#4FB8B2]/35 text-[#173A40] dark:text-[#4FB8B2] bg-[#4FB8B2]/10 hover:bg-[#4FB8B2]/15'
                 : 'border-emerald-500/30 text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/15'
             }`}
           >
@@ -114,13 +114,13 @@ export function InboundBucketBadge({
         >
           <div className="flex items-center justify-between border-b border-border/40 pb-2">
             <div className="flex items-center gap-1.5 font-semibold text-[11px] text-foreground">
-              <span className={`w-1.5 h-1.5 rounded-full ${hasTwoWay ? 'bg-indigo-400 animate-pulse' : 'bg-emerald-400'}`} />
+              <span className={`w-1.5 h-1.5 rounded-full ${hasTwoWay ? 'bg-[#4FB8B2]' : 'bg-emerald-400'}`} />
               <span>{hasTwoWay ? 'Bidirectional Target' : 'Inbound Federation Target'}</span>
             </div>
             <span
-              className={`text-[9.5px] font-medium px-1.5 py-0.5 rounded border ${
+              className={`text-[10px] font-medium px-1.5 py-0.5 rounded border ${
                 hasTwoWay
-                  ? 'border-indigo-500/30 bg-indigo-500/10 text-indigo-400'
+                  ? 'border-[#4FB8B2]/30 bg-[#4FB8B2]/10 text-[#4FB8B2]'
                   : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
               }`}
             >
@@ -162,9 +162,9 @@ export function InboundHeaderBadge({
         <TooltipTrigger asChild>
           <Badge
             variant="outline"
-            className={`text-[10px] h-5 py-0 px-2.5 rounded-full font-medium gap-1.5 flex items-center cursor-default shrink-0 outline-none select-none shadow-2xs transition-all ${
+            className={`text-[10px] h-5 py-0 px-2.5 rounded-full font-medium gap-1.5 flex items-center cursor-default shrink-0 outline-none select-none transition-colors ${
               hasTwoWay
-                ? 'border-indigo-500/30 text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 hover:bg-indigo-500/15'
+                ? 'border-[#4FB8B2]/35 text-[#173A40] dark:text-[#4FB8B2] bg-[#4FB8B2]/10 hover:bg-[#4FB8B2]/15'
                 : 'border-emerald-500/30 text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/15'
             }`}
           >
@@ -216,9 +216,9 @@ export function InboundFolderBadge({
           <Badge
             variant="outline"
             onClick={(e) => e.stopPropagation()}
-            className={`text-[9.5px] h-5 px-2 py-0 gap-1.5 font-medium cursor-default shrink-0 outline-none select-none rounded-full transition-all shadow-2xs ${
+            className={`text-[10px] h-5 px-2 py-0 gap-1.5 font-medium cursor-default shrink-0 outline-none select-none rounded-full transition-colors ${
               isTwoWay
-                ? 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/30 hover:bg-indigo-500/15'
+                ? 'bg-[#4FB8B2]/10 text-[#173A40] dark:text-[#4FB8B2] border-[#4FB8B2]/35 hover:bg-[#4FB8B2]/15'
                 : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/15'
             }`}
           >
@@ -237,13 +237,13 @@ export function InboundFolderBadge({
         >
           <div className="flex items-center justify-between gap-3 border-b border-border/40 pb-2">
             <div className="flex items-center gap-1.5 font-semibold text-[11px] text-foreground">
-              <span className={`w-1.5 h-1.5 rounded-full ${isTwoWay ? 'bg-indigo-400 animate-pulse' : 'bg-emerald-400'}`} />
+              <span className={`w-1.5 h-1.5 rounded-full ${isTwoWay ? 'bg-[#4FB8B2]' : 'bg-emerald-400'}`} />
               <span>{isTwoWay ? 'Bidirectional Folder Target' : 'Inbound Folder Sync'}</span>
             </div>
             <span
-              className={`text-[9.5px] font-medium px-1.5 py-0.5 rounded-md border ${
+              className={`text-[10px] font-medium px-1.5 py-0.5 rounded-md border ${
                 isTwoWay
-                  ? 'border-indigo-500/30 bg-indigo-500/10 text-indigo-400'
+                  ? 'border-[#4FB8B2]/30 bg-[#4FB8B2]/10 text-[#4FB8B2]'
                   : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
               }`}
             >

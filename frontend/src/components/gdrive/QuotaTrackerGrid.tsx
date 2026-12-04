@@ -145,7 +145,7 @@ export function QuotaTrackerGrid({
                   <>
                     {drivePct > 0 && (
                       <div
-                        className={`h-full transition-all ${
+                        className={`h-full transition-[width] ${
                           usedPct >= 90 ? 'bg-rose-500' : usedPct >= 75 ? 'bg-amber-500' : 'bg-sky-500'
                         }`}
                         style={{ width: `${Math.max(drivePct, 1.5)}%` }}
@@ -153,7 +153,7 @@ export function QuotaTrackerGrid({
                     )}
                     {trashPct > 0 && (
                       <div
-                        className="h-full bg-amber-500/80 transition-all"
+                        className="h-full bg-amber-500/80 transition-[width]"
                         style={{ width: `${Math.max(trashPct, 1)}%` }}
                       />
                     )}

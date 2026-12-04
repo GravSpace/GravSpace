@@ -1,16 +1,8 @@
-import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { useAuth } from '../../hooks/useAuth'
-import { toast } from 'sonner'
 import { VaultFilterBar } from '../../components/vault/VaultFilterBar'
-import {
-  type VaultSecret,
-  type AccessRequest,
-  type VaultEnvironment,
-  type VaultProject,
-  downloadSecretFile,
-  downloadKeyStoreBundle,
-} from '../../components/vault/vaultTypes'
+import type { VaultSecret } from '../../components/vault/vaultTypes'
 import { VaultHeader } from '../../components/vault/VaultHeader'
 import { ProjectSwitcher } from '../../components/vault/ProjectSwitcher'
 import { EnvironmentBar } from '../../components/vault/EnvironmentBar'
@@ -23,6 +15,7 @@ import { ImportExportDialog } from '../../components/vault/ImportExportDialog'
 import { ExportSecretsDialog } from '../../components/vault/ExportSecretsDialog'
 import { ManageEnvironmentsDialog } from '../../components/vault/ManageEnvironmentsDialog'
 import { ManageProjectsDialog } from '../../components/vault/ManageProjectsDialog'
+import { useVaultData } from '../../components/vault/useVaultData'
 
 export const Route = createFileRoute('/admin/vault')({
   component: VaultPage,
@@ -31,36 +24,9 @@ export const Route = createFileRoute('/admin/vault')({
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? '/api'
 
-const DEFAULT_PROJECTS: VaultProject[] = [
-  { id: 'proj_default', slug: 'default', name: 'Default Project', color: 'indigo', icon: 'folder', secrets_count: 0 },
-]
-
-const DEFAULT_ENVS: VaultEnvironment[] = [
-  { id: 'env_dev', slug: 'development', name: 'Development', color: 'sky', position: 1 },
-  { id: 'env_staging', slug: 'staging', name: 'Staging', color: 'amber', position: 2 },
-  { id: 'env_prod', slug: 'production', name: 'Production', color: 'rose', position: 3 },
-]
-
 function VaultPage() {
   const { authFetch } = useAuth()
   const [activeTab, setActiveTab] = useState<'secrets' | 'pam'>('secrets')
-  const [projects, setProjects] = useState<VaultProject[]>(DEFAULT_PROJECTS)
-  const [currentProject, setCurrentProject] = useState<string>('default')
-  const [environments, setEnvironments] = useState<VaultEnvironment[]>(DEFAULT_ENVS)
-  const [currentEnv, setCurrentEnv] = useState<string>('development')
-  const [selectedType, setSelectedType] = useState<string>('all')
-  const [searchQuery, setSearchQuery] = useState('')
-
-  const [secrets, setSecrets] = useState<VaultSecret[]>([])
-  const [accessRequests, setAccessRequests] = useState<AccessRequest[]>([])
-  const [loadingSecrets, setLoadingSecrets] = useState(false)
-  const [loadingRequests, setLoadingRequests] = useState(false)
-
-  // Revealed secrets map: secret_id -> plaintext
-  const [revealedMap, setRevealedMap] = useState<Record<string, string>>({})
-  const [revealingId, setRevealingId] = useState<string | null>(null)
-
-  // Modals state
   const [showCreateDialog, setShowCreateDialog] = useState(false)
   const [showDetailDialog, setShowDetailDialog] = useState(false)
   const [selectedSecret, setSelectedSecret] = useState<VaultSecret | null>(null)
@@ -72,188 +38,45 @@ function VaultPage() {
   const [showManageProjectsDialog, setShowManageProjectsDialog] = useState(false)
   const [manageProjectsInitialTab, setManageProjectsInitialTab] = useState<'list' | 'create'>('list')
 
-  const fetchProjects = useCallback(async () => {
-    try {
-      const res = await authFetch(`${API_BASE}/admin/vault/projects`)
-      if (res.ok) {
-        const data = await res.json()
-        if (Array.isArray(data) && data.length > 0) setProjects(data)
-      }
-    } catch { /* Keep defaults */ }
-  }, [authFetch])
-
-  const fetchEnvironments = useCallback(async (projectSlug?: string) => {
-    try {
-      const proj = projectSlug !== undefined ? projectSlug : currentProject
-      const q = proj && proj !== 'all' ? `?project=${proj}` : ''
-      const res = await authFetch(`${API_BASE}/admin/vault/environments${q}`)
-      if (res.ok) {
-        const data = await res.json()
-        if (Array.isArray(data) && data.length > 0) setEnvironments(data)
-      }
-    } catch { /* Keep defaults */ }
-  }, [authFetch, currentProject])
-
-  const fetchSecrets = useCallback(async () => {
-    setLoadingSecrets(true)
-    try {
-      const q = new URLSearchParams()
-      if (currentProject && currentProject !== 'all') q.set('project', currentProject)
-      if (currentEnv) q.set('env', currentEnv)
-      if (selectedType !== 'all') q.set('type', selectedType)
-      if (searchQuery.trim()) q.set('q', searchQuery.trim())
-
-      const res = await authFetch(`${API_BASE}/admin/vault/secrets?${q.toString()}`)
-      if (res.ok) {
-        setSecrets(await res.json())
-      }
-    } catch {
-      toast.error('Failed to load secrets.')
-    } finally {
-      setLoadingSecrets(false)
-    }
-  }, [authFetch, currentProject, currentEnv, selectedType, searchQuery])
-
-  const fetchAccessRequests = useCallback(async () => {
-    setLoadingRequests(true)
-    try {
-      const res = await authFetch(`${API_BASE}/admin/vault/access-requests`)
-      if (res.ok) {
-        setAccessRequests(await res.json())
-      }
-    } catch {
-      // silent
-    } finally {
-      setLoadingRequests(false)
-    }
-  }, [authFetch])
-
-  useEffect(() => {
-    fetchEnvironments()
-    fetchProjects()
-    fetchAccessRequests()
-  }, [fetchEnvironments, fetchProjects, fetchAccessRequests])
-
-  useEffect(() => {
-    fetchSecrets()
-  }, [fetchSecrets])
-
-  const pendingRequestsCount = useMemo(
-    () => accessRequests.filter((r) => r.status === 'pending').length,
-    [accessRequests],
-  )
-
-  const pamGuardedCount = useMemo(
-    () => secrets.filter((s) => s.requires_approval).length,
-    [secrets],
-  )
-
-  const totalSecretsCount = useMemo(() => {
-    const sum = environments.reduce((acc, e) => acc + (e.secrets_count ?? 0), 0)
-    return currentEnv === 'all' ? secrets.length : sum
-  }, [environments, secrets, currentEnv])
-
-  async function revealSecretPlaintext(s: VaultSecret): Promise<string | null> {
-    if (revealedMap[s.id]) return revealedMap[s.id]
-    setRevealingId(s.id)
-    try {
-      const res = await authFetch(`${API_BASE}/admin/vault/secrets/${s.id}/reveal`)
-      const data = await res.json()
-      if (res.ok && data.value) {
-        setRevealedMap((prev) => ({ ...prev, [s.id]: data.value }))
-        return data.value
-      } else if (res.status === 403 && data.status === 'requires_pam_approval') {
-        toast.warning('PAM Protected: You need to request access approval first.')
-        setPamTargetSecret(s)
-        setShowPamDialog(true)
-      } else {
-        toast.error(data.message || 'Access denied.')
-      }
-    } catch {
-      toast.error('Failed to decrypt secret.')
-    } finally {
-      setRevealingId(null)
-    }
-    return null
-  }
-
-  async function handleToggleReveal(s: VaultSecret) {
-    if (revealedMap[s.id]) {
-      setRevealedMap((prev) => {
-        const next = { ...prev }
-        delete next[s.id]
-        return next
-      })
-      return
-    }
-    const val = await revealSecretPlaintext(s)
-    if (val) toast.success(`Secret "${s.name}" decrypted.`)
-  }
-
-  async function handleCopy(s: VaultSecret) {
-    const val = await revealSecretPlaintext(s)
-    if (val) {
-      navigator.clipboard.writeText(val)
-      toast.success(`Copied "${s.name}" to clipboard.`)
-    }
-  }
-
-  async function handleDeleteSecret(id: string) {
-    if (!confirm('Are you sure you want to permanently delete this secret and all versions?')) return
-    try {
-      const res = await authFetch(`${API_BASE}/admin/vault/secrets/${id}`, { method: 'DELETE' })
-      if (res.ok) {
-        toast.success('Secret permanently deleted.')
-        fetchSecrets()
-        fetchEnvironments()
-        fetchProjects()
-      } else {
-        toast.error('Failed to delete secret.')
-      }
-    } catch {
-      toast.error('Error deleting secret.')
-    }
-  }
-
-  async function handleDownload(s: VaultSecret, mode: 'file' | 'bundle' = 'file') {
-    const plaintext = await revealSecretPlaintext(s)
-    if (!plaintext) return
-    try {
-      if (s.secret_type === 'keystore' && (mode === 'bundle' || s.metadata?.key_alias || s.metadata?.store_password)) {
-        downloadKeyStoreBundle(s, plaintext)
-        toast.success(`Downloaded ${s.name} bundle (.zip) with credentials`)
-      } else {
-        downloadSecretFile(s, plaintext)
-        toast.success(`Downloaded ${s.name}`)
-      }
-    } catch {
-      toast.error('Failed to prepare download file.')
-    }
-  }
-
-  const realtimeEnvCounts = useMemo(() => {
-    const counts: Record<string, number> = {}
-    for (const e of environments) counts[e.slug] = e.secrets_count ?? 0
-    if (currentEnv === 'all') {
-      const live: Record<string, number> = {}
-      for (const s of secrets) live[s.environment] = (live[s.environment] || 0) + 1
-      for (const e of environments) counts[e.slug] = live[e.slug] ?? 0
-    } else {
-      counts[currentEnv] = secrets.length
-    }
-    return counts
-  }, [environments, secrets, currentEnv])
-
-  const currentEnvName = useMemo(() => {
-    if (currentEnv === 'all') return 'All Environments'
-    const found = environments.find((e) => e.slug === currentEnv)
-    return found ? found.name : currentEnv
-  }, [currentEnv, environments])
+  const {
+    projects,
+    currentProject,
+    setCurrentProject,
+    environments,
+    currentEnv,
+    setCurrentEnv,
+    selectedType,
+    setSelectedType,
+    searchQuery,
+    setSearchQuery,
+    secrets,
+    accessRequests,
+    loadingSecrets,
+    loadingRequests,
+    revealedMap,
+    revealingId,
+    pendingRequestsCount,
+    pamGuardedCount,
+    totalSecretsCount,
+    realtimeEnvCounts,
+    currentEnvName,
+    fetchProjects,
+    fetchEnvironments,
+    fetchSecrets,
+    fetchAccessRequests,
+    refreshAll,
+    handleToggleReveal,
+    handleCopy,
+    handleDeleteSecret,
+    handleDownload,
+  } = useVaultData(API_BASE, authFetch, (secret) => {
+    setPamTargetSecret(secret)
+    setShowPamDialog(true)
+  })
 
   return (
     <div className="flex-1 flex flex-col h-full overflow-y-auto bg-slate-50/50 dark:bg-slate-950/50">
       <div className="p-4 sm:p-6 max-w-7xl w-full mx-auto space-y-4">
-        {/* Top Header */}
         <VaultHeader
           activeTab={activeTab}
           onTabChange={setActiveTab}
@@ -263,16 +86,10 @@ function VaultPage() {
           onOpenCreate={() => setShowCreateDialog(true)}
           onOpenImport={() => setShowImportDialog(true)}
           onOpenExport={() => setShowExportDialog(true)}
-          onRefresh={() => {
-            fetchProjects()
-            fetchSecrets()
-            fetchEnvironments()
-            fetchAccessRequests()
-          }}
+          onRefresh={refreshAll}
           loading={loadingSecrets}
         />
 
-        {/* Main Content Area */}
         <main>
           {activeTab === 'pam' ? (
             <div className="space-y-3">
@@ -294,7 +111,6 @@ function VaultPage() {
             </div>
           ) : (
             <div className="space-y-3">
-              {/* Project Switcher & Environment Bar Row */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                 <ProjectSwitcher
                   projects={projects}
@@ -321,7 +137,6 @@ function VaultPage() {
                 />
               </div>
 
-              {/* Filter and Search Bar */}
               <VaultFilterBar
                 searchQuery={searchQuery}
                 onSearchChange={setSearchQuery}
@@ -329,7 +144,6 @@ function VaultPage() {
                 onSelectType={setSelectedType}
               />
 
-              {/* Secrets Table */}
               <SecretsTable
                 secrets={secrets}
                 projects={projects}
@@ -353,7 +167,6 @@ function VaultPage() {
           )}
         </main>
 
-        {/* Modals & Dialogs */}
         <CreateSecretDialog
           open={showCreateDialog}
           onClose={() => setShowCreateDialog(false)}

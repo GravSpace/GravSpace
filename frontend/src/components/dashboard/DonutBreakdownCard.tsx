@@ -50,15 +50,15 @@ function DonutTooltip({ active, payload, total }: any) {
   const val = Number(item.value || 0)
   const pct = total > 0 ? ((val / total) * 100).toFixed(1) : '0'
   return (
-    <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-popover/95 px-2.5 py-1.5 shadow-md backdrop-blur-xs text-popover-foreground text-xs min-w-[120px]">
+    <div className="rounded-lg border border-border bg-popover px-2.5 py-1.5 shadow-sm text-popover-foreground text-xs min-w-[120px]">
       <div className="flex items-center gap-1.5 mb-0.5">
         <span
           className="w-2 h-2 rounded-full shrink-0"
           style={{ backgroundColor: item.payload?.fill || item.color }}
         />
-        <span className="font-semibold truncate max-w-[130px]">{item.name}</span>
+        <span className="font-medium truncate max-w-[130px]">{item.name}</span>
       </div>
-      <div className="flex items-center justify-between text-muted-foreground gap-3 font-mono text-[11px]">
+      <div className="flex items-center justify-between text-muted-foreground gap-3 font-mono text-[11px] tabular-nums">
         <span>{formatSize(val)}</span>
         <span className="font-semibold text-foreground">{pct}%</span>
       </div>
@@ -84,7 +84,7 @@ export function DonutBreakdownCard({
   const { total, validData, displayList, pieData } = prepareDonutData(data, maxItems)
 
   return (
-    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-card shadow-xs overflow-hidden flex flex-col justify-between p-3.5">
+    <div className="rounded-xl border border-border bg-card overflow-hidden flex flex-col justify-between p-3.5">
       <div>
         <div className="flex items-center justify-between gap-2 pb-1.5">
           <div className="flex items-center gap-1.5 min-w-0">
@@ -126,14 +126,14 @@ export function DonutBreakdownCard({
               </RPieChart>
             </ResponsiveContainer>
             <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-              <span className="text-[8px] uppercase tracking-wider text-muted-foreground font-semibold">Total</span>
-              <span className="text-[11px] font-bold font-mono text-foreground leading-tight">{formatSize(total)}</span>
+              <span className="text-[10px] text-muted-foreground font-medium">Total</span>
+              <span className="text-[11px] font-semibold font-mono text-foreground leading-tight tabular-nums">{formatSize(total)}</span>
             </div>
           </div>
         ) : (
-          <div className="flex flex-col items-center justify-center h-[120px] opacity-20 animate-pulse">
-            <Icon className="w-8 h-8" />
-            <span className="text-[9px] italic mt-1">Loading...</span>
+          <div className="flex flex-col items-center justify-center h-[120px] text-muted-foreground">
+            <Icon className="w-7 h-7 opacity-40" />
+            <span className="text-xs mt-1">No data yet</span>
           </div>
         )}
       </div>

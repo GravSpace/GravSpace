@@ -88,7 +88,7 @@ export function ShareDialog({ object, bucketName, onClose, authFetch, apiBase }:
                 <button
                   key={opt.value}
                   onClick={() => setExpiresIn(opt.value)}
-                  className={`px-3 py-1.5 rounded-lg border text-xs font-medium transition-all ${
+                  className={`px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors ${
                     expiresIn === opt.value
                       ? 'border-primary bg-primary/10 text-primary'
                       : 'border-slate-200 dark:border-slate-800 text-muted-foreground hover:border-primary/30'

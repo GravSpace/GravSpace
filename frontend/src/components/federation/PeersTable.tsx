@@ -55,7 +55,7 @@ export function PeersTable({
 
   if (peers.length === 0) {
     return (
-      <div className="text-center py-12 rounded-xl border border-border/70 bg-card/80 backdrop-blur-xs shadow-xs text-muted-foreground">
+      <div className="text-center py-12 rounded-xl border border-border bg-card shadow-2xs text-muted-foreground">
         <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center text-primary mx-auto mb-2">
           <Server className="w-4 h-4" />
         </div>
@@ -93,7 +93,7 @@ export function PeersTable({
         return (
           <div
             key={peer.id}
-            className="p-3.5 rounded-xl border border-border/70 bg-card/80 backdrop-blur-xs shadow-xs hover:border-primary/40 transition-colors space-y-3 flex flex-col justify-between"
+            className="p-3.5 rounded-xl border border-border bg-card shadow-2xs hover:border-primary/40 transition-colors space-y-3 flex flex-col justify-between"
           >
             <div>
               <div className="flex items-start justify-between gap-2">

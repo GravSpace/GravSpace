@@ -173,7 +173,7 @@ function S3ExplorerPage() {
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden bg-slate-50/50 dark:bg-slate-950/50">
-      <header className="min-h-14 sm:min-h-16 h-auto py-2.5 sm:py-0 border-b bg-card/50 backdrop-blur-md px-3.5 sm:px-6 flex flex-wrap items-center justify-between gap-2.5 sticky top-0 z-10">
+      <header className="min-h-14 sm:min-h-16 h-auto py-2.5 sm:py-0 border-b border-border bg-card px-3.5 sm:px-6 flex flex-wrap items-center justify-between gap-2.5 sticky top-0 z-10">
         <div>
           <h1 className="text-base sm:text-lg font-semibold tracking-tight flex items-center gap-2">
             <Terminal className="w-5 h-5 text-primary shrink-0" />
@@ -186,7 +186,7 @@ function S3ExplorerPage() {
         <div className="flex flex-wrap items-center gap-2">
           {executionMode === 'relay' ? (
             <span className="hidden md:inline-flex items-center gap-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2.5 py-1 rounded-full border border-emerald-500/20">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
               Backend Relay (Server LAN)
             </span>
           ) : (
@@ -239,7 +239,7 @@ function S3ExplorerPage() {
           <div className="rounded-xl border border-border bg-card p-3 shadow-xs">
             <div className="text-xs font-semibold mb-2 flex items-center justify-between">
               <span>S3 SDK Test Suite Results ({suiteResults.filter((r) => r.success).length}/{suiteResults.length} passed)</span>
-              {suiteRunning && <span className="text-[10px] text-muted-foreground animate-pulse">Running step...</span>}
+              {suiteRunning && <span className="text-[10px] text-muted-foreground">Running step...</span>}
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
               {suiteResults.map((r) => (

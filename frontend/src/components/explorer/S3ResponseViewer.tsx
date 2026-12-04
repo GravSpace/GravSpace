@@ -160,14 +160,14 @@ export function S3ResponseViewer({ result, codeSnippets }: Props) {
             <div className="absolute top-2 right-2 flex items-center gap-1.5 z-10">
               <Badge
                 variant="outline"
-                className="text-[9px] uppercase font-mono px-1.5 py-0 h-5 bg-background/80 backdrop-blur-xs text-muted-foreground border-border/60"
+                className="text-[9px] uppercase font-mono px-1.5 py-0 h-5 bg-background text-muted-foreground border-border/60"
               >
                 {isXml ? 'XML' : 'JSON'}
               </Badge>
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-7 text-[10px] gap-1 bg-background/80 hover:bg-background border border-border/50 shadow-xs backdrop-blur-xs"
+                className="h-7 text-[10px] gap-1 bg-background hover:bg-accent border border-border/50 shadow-xs"
                 onClick={() => handleCopy(displayContent)}
               >
                 {copied ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}

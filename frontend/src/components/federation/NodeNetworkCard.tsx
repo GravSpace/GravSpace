@@ -58,7 +58,7 @@ export function NodeNetworkCard({ apiBase = '/api' }: Props) {
   if (!network && !loading) return null
 
   return (
-    <div className="rounded-xl border border-border/80 bg-card/60 backdrop-blur-xs p-4 shadow-xs">
+    <div className="rounded-xl border border-border bg-card p-4 shadow-2xs">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border/40">
         <div className="flex items-center gap-2.5">
           <div className="h-8 w-8 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center text-primary shrink-0">

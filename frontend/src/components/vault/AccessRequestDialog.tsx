@@ -122,7 +122,7 @@ export function AccessRequestDialog({
                   key={opt.value}
                   type="button"
                   onClick={() => setDuration(opt.value)}
-                  className={`py-1.5 px-2 rounded-lg text-[11px] font-medium border text-center transition-all ${
+                  className={`py-1.5 px-2 rounded-lg text-[11px] font-medium border text-center transition-colors ${
                     duration === opt.value
                       ? 'bg-primary text-primary-foreground border-primary font-bold shadow-xs'
                       : 'bg-background hover:bg-muted text-muted-foreground border-border/60'

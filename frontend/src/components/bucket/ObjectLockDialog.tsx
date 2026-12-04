@@ -80,7 +80,7 @@ export function ObjectLockDialog({ object, bucketName, onClose, onSaved, authFet
                 <button
                   key={m || 'none'}
                   onClick={() => setMode(m)}
-                  className={`px-3 py-2 rounded-lg border text-xs font-bold transition-all ${
+                  className={`px-3 py-2 rounded-lg border text-xs font-bold transition-colors ${
                     mode === m
                       ? m === 'COMPLIANCE'
                         ? 'border-red-500 bg-red-500/10 text-red-600'

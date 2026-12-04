@@ -26,7 +26,7 @@ export function getFileIcon(key: string) {
   if (['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'bmp', 'ico'].includes(ext))
     return <Image className="w-4 h-4 text-pink-500" />
   if (['mp3', 'wav', 'flac', 'ogg', 'aac', 'm4a'].includes(ext))
-    return <Music className="w-4 h-4 text-violet-500" />
+    return <Music className="w-4 h-4 text-[#4FB8B2]" />
   if (['mp4', 'webm', 'ogg', 'mov', 'avi', 'mkv'].includes(ext))
     return <Video className="w-4 h-4 text-amber-500" />
   if (ext === 'pdf') return <FileText className="w-4 h-4 text-red-500" />

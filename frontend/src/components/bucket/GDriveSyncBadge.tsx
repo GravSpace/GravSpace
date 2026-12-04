@@ -65,7 +65,7 @@ export function GDriveBucketBadge({
           <Badge
             variant="outline"
             onClick={(e) => e.stopPropagation()}
-            className="text-[9px] h-4.5 py-0 px-2 rounded-full font-medium border-emerald-500/30 text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 shrink-0 gap-1 flex items-center cursor-default outline-none select-none shadow-2xs hover:bg-emerald-500/15 transition-all"
+            className="text-[10px] h-4.5 py-0 px-2 rounded-full font-medium border-emerald-500/30 text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 shrink-0 gap-1 flex items-center cursor-default outline-none select-none hover:bg-emerald-500/15 transition-colors"
           >
             <UploadCloud className="w-2.5 h-2.5 shrink-0" />
             <span className="truncate max-w-[140px]">{label}</span>
@@ -105,7 +105,7 @@ export function GDriveFolderBadge({
           <Badge
             variant="outline"
             onClick={(e) => e.stopPropagation()}
-            className="text-[9.5px] h-5 px-2 py-0 gap-1 font-medium cursor-default shrink-0 outline-none select-none rounded-full border-emerald-500/30 text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/15 transition-all"
+            className="text-[10px] h-5 px-2 py-0 gap-1 font-medium cursor-default shrink-0 outline-none select-none rounded-full border-emerald-500/30 text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/15 transition-colors"
           >
             <UploadCloud className="w-3 h-3 shrink-0" />
             <span className="truncate max-w-[150px]">gDrive: /{target}</span>
