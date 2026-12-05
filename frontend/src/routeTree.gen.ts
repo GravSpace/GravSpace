@@ -9,6 +9,8 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as TermsRouteImport } from './routes/terms'
+import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as HealthRouteImport } from './routes/health'
 import { Route as AdminRouteImport } from './routes/admin'
@@ -32,6 +34,16 @@ import { Route as AdminSplatRouteImport } from './routes/admin/$'
 import { Route as AdminBucketsIndexRouteImport } from './routes/admin/buckets/index'
 import { Route as AdminBucketsBucketRouteImport } from './routes/admin/buckets/$bucket'
 
+const TermsRoute = TermsRouteImport.update({
+  id: '/terms',
+  path: '/terms',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
@@ -149,6 +161,8 @@ export interface FileRoutesByFullPath {
   '/admin': typeof AdminRouteWithChildren
   '/health': typeof HealthRoute
   '/login': typeof LoginRoute
+  '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
   '/admin/$': typeof AdminSplatRoute
   '/admin/audit': typeof AdminAuditRoute
   '/admin/dashboard': typeof AdminDashboardRoute
@@ -172,6 +186,8 @@ export interface FileRoutesByTo {
   '/$': typeof SplatRoute
   '/health': typeof HealthRoute
   '/login': typeof LoginRoute
+  '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
   '/admin/$': typeof AdminSplatRoute
   '/admin/audit': typeof AdminAuditRoute
   '/admin/dashboard': typeof AdminDashboardRoute
@@ -197,6 +213,8 @@ export interface FileRoutesById {
   '/admin': typeof AdminRouteWithChildren
   '/health': typeof HealthRoute
   '/login': typeof LoginRoute
+  '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
   '/admin/$': typeof AdminSplatRoute
   '/admin/audit': typeof AdminAuditRoute
   '/admin/dashboard': typeof AdminDashboardRoute
@@ -223,6 +241,8 @@ export interface FileRouteTypes {
     | '/admin'
     | '/health'
     | '/login'
+    | '/privacy'
+    | '/terms'
     | '/admin/$'
     | '/admin/audit'
     | '/admin/dashboard'
@@ -246,6 +266,8 @@ export interface FileRouteTypes {
     | '/$'
     | '/health'
     | '/login'
+    | '/privacy'
+    | '/terms'
     | '/admin/$'
     | '/admin/audit'
     | '/admin/dashboard'
@@ -270,6 +292,8 @@ export interface FileRouteTypes {
     | '/admin'
     | '/health'
     | '/login'
+    | '/privacy'
+    | '/terms'
     | '/admin/$'
     | '/admin/audit'
     | '/admin/dashboard'
@@ -295,12 +319,28 @@ export interface RootRouteChildren {
   AdminRoute: typeof AdminRouteWithChildren
   HealthRoute: typeof HealthRoute
   LoginRoute: typeof LoginRoute
+  PrivacyRoute: typeof PrivacyRoute
+  TermsRoute: typeof TermsRoute
   ApiSplatRoute: typeof ApiSplatRoute
   S3SplatRoute: typeof S3SplatRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/terms': {
+      id: '/terms'
+      path: '/terms'
+      fullPath: '/terms'
+      preLoaderRoute: typeof TermsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/login': {
       id: '/login'
       path: '/login'
@@ -502,6 +542,8 @@ const rootRouteChildren: RootRouteChildren = {
   AdminRoute: AdminRouteWithChildren,
   HealthRoute: HealthRoute,
   LoginRoute: LoginRoute,
+  PrivacyRoute: PrivacyRoute,
+  TermsRoute: TermsRoute,
   ApiSplatRoute: ApiSplatRoute,
   S3SplatRoute: S3SplatRoute,
 }
