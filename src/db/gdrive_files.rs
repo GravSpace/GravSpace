@@ -229,3 +229,50 @@ pub async fn delete_file_record(conn: &Connection, id: i64) -> Result<(), AppErr
         .map_err(|e| DbError::Query(e.to_string()))?;
     Ok(())
 }
+
+/// Removes a folder record and all indexed descendant paths for that account.
+pub async fn delete_folder_tree_records(
+    conn: &Connection,
+    account_id: i64,
+    folder_id: i64,
+    virtual_path: &str,
+) -> Result<(), AppError> {
+    let clean = virtual_path.trim_matches('/');
+    let like_pat = format!("{clean}/%");
+    conn.execute(
+        "DELETE FROM gdrive_files WHERE account_id = ?1 AND (id = ?2 OR virtual_path = ?3 OR virtual_path LIKE ?4)",
+        params![account_id, folder_id, clean, like_pat],
+    )
+    .await
+    .map_err(|e| DbError::Query(e.to_string()))?;
+    Ok(())
+}
+
+/// Lists all folder records matching an exact `virtual_path` (across all accounts or filtered by `account_id`).
+pub async fn list_folders_by_virtual_path(
+    conn: &Connection,
+    virtual_path: &str,
+    account_id: Option<i64>,
+) -> Result<Vec<GDriveFileRecord>, AppError> {
+    let clean = virtual_path.trim_matches('/');
+    let mut rows = conn
+        .query(
+            r#"SELECT f.id, f.account_id, COALESCE(a.email, ''), f.drive_file_id, f.parent_drive_id,
+                      f.virtual_path, f.name, f.mime_type, f.is_folder, f.size_bytes,
+                      f.md5_checksum, f.web_view_link, f.modified_time, f.synced_at
+               FROM gdrive_files f
+               LEFT JOIN gdrive_accounts a ON a.id = f.account_id
+               WHERE f.is_folder = TRUE
+                 AND f.virtual_path = ?1
+                 AND (?2 IS NULL OR f.account_id = ?2)"#,
+            params![clean, account_id],
+        )
+        .await
+        .map_err(|e| DbError::Query(e.to_string()))?;
+
+    let mut out = Vec::new();
+    while let Some(row) = rows.next().await.map_err(|e| DbError::Query(e.to_string()))? {
+        out.push(map_file_row(&row)?);
+    }
+    Ok(out)
+}

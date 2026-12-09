@@ -1,6 +1,7 @@
 import { Database, Download, ExternalLink, File, Folder, Trash2 } from 'lucide-react'
 import { Button } from '../ui/button'
 import { GDriveExplorerToolbar } from './GDriveExplorerToolbar'
+import { groupDriveExplorerRows } from './groupDriveRows'
 import { formatBytes, type GDriveAccount, type GDriveFileItem } from './gdriveTypes'
 
 interface Props {
@@ -46,6 +47,8 @@ export function GDriveFileExplorer({
   onRestoreFolder,
   onOpenRestoreLogs,
 }: Props) {
+  const rows = groupDriveExplorerRows(files)
+
   return (
     <section className="rounded-xl border border-border bg-card overflow-hidden" aria-label="gDrive file browser">
       <GDriveExplorerToolbar
@@ -78,15 +81,22 @@ export function GDriveFileExplorer({
             </tr>
           </thead>
           <tbody className="divide-y">
-            {files.length === 0 ? (
+            {rows.length === 0 ? (
               <tr>
                 <td colSpan={5} className="py-10 text-center text-muted-foreground">
                   No items indexed inside <code className="font-mono">/{rootFolderName}/{prefix}</code>. Upload files or press Sync Drive.
                 </td>
               </tr>
             ) : (
-              files.map((item) => (
-                <tr key={item.id} className="hover:bg-muted/25 transition-colors">
+              rows.map((row) => {
+                const item = row.primary
+                const isGroupedFolder = item.is_folder && row.items.length > 1
+                const accountLabel =
+                  row.accountEmails.length > 1
+                    ? `${row.accountEmails.length} accounts`
+                    : item.account_email
+                return (
+                <tr key={row.key} className="hover:bg-muted/25 transition-colors">
                   <td className="py-2.5 px-3.5">
                     {item.is_folder ? (
                       <button
@@ -106,8 +116,11 @@ export function GDriveFileExplorer({
                       </div>
                     )}
                   </td>
-                  <td className="py-2.5 px-3.5 font-mono text-muted-foreground truncate max-w-48">
-                    {item.account_email}
+                  <td
+                    className="py-2.5 px-3.5 font-mono text-muted-foreground truncate max-w-48"
+                    title={row.accountEmails.join(', ')}
+                  >
+                    {accountLabel}
                   </td>
                   <td className="py-2.5 px-3.5 text-right font-mono tabular-nums text-muted-foreground">
                     {item.is_folder ? '—' : formatBytes(item.size_bytes)}
@@ -117,7 +130,7 @@ export function GDriveFileExplorer({
                   </td>
                   <td className="py-2.5 px-3.5 text-right">
                     <div className="inline-flex items-center gap-1">
-                      {item.web_view_link && (
+                      {item.web_view_link && !isGroupedFolder && (
                         <a
                           href={item.web_view_link}
                           target="_blank"
@@ -128,7 +141,7 @@ export function GDriveFileExplorer({
                           <ExternalLink className="w-3.5 h-3.5" />
                         </a>
                       )}
-                      {onRestoreItem && (
+                      {(onRestoreItem || (isGroupedFolder && onRestoreFolder)) && (
                         <Button
                           type="button"
                           variant="ghost"
@@ -136,7 +149,11 @@ export function GDriveFileExplorer({
                           className="h-7 w-7 text-muted-foreground hover:text-primary"
                           aria-label={`Restore ${item.name} to bucket`}
                           title="Restore / Share to S3 Bucket"
-                          onClick={() => onRestoreItem(item)}
+                          onClick={() =>
+                            isGroupedFolder && onRestoreFolder
+                              ? onRestoreFolder(item.virtual_path)
+                              : onRestoreItem?.(item)
+                          }
                         >
                           <Database className="w-3.5 h-3.5" />
                         </Button>
@@ -166,7 +183,8 @@ export function GDriveFileExplorer({
                     </div>
                   </td>
                 </tr>
-              ))
+                )
+              })
             )}
           </tbody>
         </table>
