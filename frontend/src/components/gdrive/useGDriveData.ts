@@ -163,9 +163,10 @@ export function useGDriveData({ apiBase, authFetch }: UseGDriveParams) {
         return
       }
       const sum = await res.json()
+      const dedupNote = sum.folders_deduplicated > 0 ? `, ${sum.folders_deduplicated} duplicate folders merged` : ''
       const errNote = sum.errors?.length ? ` (${sum.errors.length} errors)` : ''
       toast.success(
-        `Sync Drive complete: ${sum.accounts_synced} accounts, ${sum.files_upserted} indexed, ${sum.files_pruned} pruned${errNote}.`,
+        `Sync Drive complete: ${sum.accounts_synced} accounts, ${sum.files_upserted} indexed, ${sum.files_pruned} pruned${dedupNote}${errNote}.`,
       )
       await Promise.all([loadOverview(), loadFiles()])
     } finally {
@@ -212,7 +213,13 @@ export function useGDriveData({ apiBase, authFetch }: UseGDriveParams) {
   }
 
   async function deleteFile(item: GDriveFileItem) {
-    const res = await authFetch(`${apiBase}/admin/gdrive/files/${item.id}`, { method: 'DELETE' })
+    let url = `${apiBase}/admin/gdrive/files/${item.id}`
+    if (item.is_folder) {
+      const params = new URLSearchParams({ prefix: item.virtual_path })
+      if (accountFilter !== 'all') params.set('account_id', accountFilter)
+      url = `${apiBase}/admin/gdrive/folders?${params.toString()}`
+    }
+    const res = await authFetch(url, { method: 'DELETE' })
     if (!res.ok) {
       toast.error(await res.text())
       return

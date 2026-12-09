@@ -7,8 +7,10 @@ use crate::db::gdrive_shares::{
 };
 use crate::error::AppError;
 use crate::gdrive::client::{
-    ensure_folder, ensure_nested_folder_path, upload_bytes_to_folder, upload_file_path_to_folder,
-    DriveItem,
+    upload_bytes_to_folder, upload_file_path_to_folder, DriveItem, DRIVE_API_BASE,
+};
+use crate::gdrive::folder_registry::{
+    ensure_account_folder_at_base, invalidate_account_folder_cache, resolve_nested_folder_path,
 };
 use crate::gdrive::oauth::get_valid_access_token;
 use crate::gdrive::resumable_upload::upload_file_chunked_resumable;
@@ -16,17 +18,15 @@ use crate::gdrive::router::{pick_account_for_upload, RoutingStrategy};
 use crate::storage::FileStorage;
 use crate::workers::gdrive_worker::execute_delete_task;
 use serde_json::json;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
-use tokio::sync::{Mutex, Semaphore};
+use tokio::sync::Semaphore;
 use tracing::{debug, warn};
 
 const MULTIPART_CUTOFF: i64 = 5 * 1024 * 1024;
 const ENCRYPTED_STAGE_CUTOFF: i64 = 32 * 1024 * 1024;
 const MAX_CONCURRENT_UPLOADS: usize = 3;
-
-type FolderCache = Arc<Mutex<HashMap<(i64, String, String), String>>>;
 
 fn upload_stage_path(storage: &FileStorage, task_id: i64) -> PathBuf {
     storage
@@ -36,32 +36,34 @@ fn upload_stage_path(storage: &FileStorage, task_id: i64) -> PathBuf {
 }
 
 async fn resolve_target_folder(
+    conn: &turso::Connection,
     http: &reqwest::Client,
     token: &str,
     account_id: i64,
     root_folder_id: &str,
     root_folder_name: &str,
     target_subdir: &str,
-    folder_cache: &FolderCache,
 ) -> Result<String, AppError> {
-    let subdir = target_subdir.trim_matches('/').to_string();
-    let cache_key = (account_id, root_folder_name.to_string(), subdir.clone());
-    if let Some(cached) = folder_cache.lock().await.get(&cache_key).cloned() {
-        return Ok(cached);
-    }
-
+    let subdir = target_subdir.trim_matches('/');
     let root_id = if root_folder_id.is_empty() {
-        ensure_folder(http, token, "root", root_folder_name).await?
+        ensure_account_folder_at_base(
+            DRIVE_API_BASE,
+            http,
+            token,
+            account_id,
+            "root",
+            root_folder_name,
+        )
+        .await?
+        .0
     } else {
         root_folder_id.to_string()
     };
-    let folder_id = if subdir.is_empty() {
-        root_id
+    if subdir.is_empty() {
+        Ok(root_id)
     } else {
-        ensure_nested_folder_path(http, token, &root_id, &subdir).await?
-    };
-    folder_cache.lock().await.insert(cache_key, folder_id.clone());
-    Ok(folder_id)
+        resolve_nested_folder_path(Some(conn), http, token, account_id, &root_id, subdir).await
+    }
 }
 
 struct ChunkUploadTarget<'a> {
@@ -109,7 +111,6 @@ async fn execute_upload_task(
     conn: &turso::Connection,
     http: &reqwest::Client,
     task: &GDriveQueueRow,
-    folder_cache: &FolderCache,
 ) -> Result<(Option<i64>, Option<String>), AppError> {
     let settings = get_settings(conn, &storage.config).await?;
     let accounts = list_accounts(conn).await?;
@@ -126,17 +127,17 @@ async fn execute_upload_task(
     )?;
     let token = get_valid_access_token(conn, &storage.config, http, picked.id).await?;
     let parent_id = resolve_target_folder(
+        conn,
         http,
         &token,
         picked.id,
         &picked.root_folder_id,
         &settings.root_folder_name,
         &task.target_subdir,
-        folder_cache,
     )
     .await?;
 
-    let uploaded = match storage
+    let upload_res = match storage
         .resolve_raw_object_path(&task.source_bucket, &task.source_key, None)
         .await?
     {
@@ -144,20 +145,30 @@ async fn execute_upload_task(
             send_chunked_task_file(storage, conn, http, task, ChunkUploadTarget {
                 account_id: picked.id, parent_id: &parent_id, mime_type: &meta.content_type,
                 path: &file_path, total_size: raw_len as u64,
-            }).await?
+            }).await
         }
         Some((file_path, _, meta)) => {
-            upload_file_path_to_folder(http, &token, &parent_id, &task.target_name, &meta.content_type, &file_path).await?
+            upload_file_path_to_folder(http, &token, &parent_id, &task.target_name, &meta.content_type, &file_path).await
         }
         None if task.size_bytes > ENCRYPTED_STAGE_CUTOFF => {
-            upload_large_nonraw_staged(storage, conn, http, task, picked.id, &parent_id).await?
+            upload_large_nonraw_staged(storage, conn, http, task, picked.id, &parent_id).await
         }
         None => {
             let (bytes, meta, _) = storage
                 .get_object(&task.source_bucket, &task.source_key, None, None)
                 .await?;
             upload_bytes_to_folder(http, &token, &parent_id, &task.target_name, &meta.content_type, bytes)
-                .await?
+                .await
+        }
+    };
+    let uploaded = match upload_res {
+        Ok(item) => item,
+        Err(err) => {
+            let msg = err.to_string();
+            if msg.contains("404") || msg.contains("File not found") {
+                invalidate_account_folder_cache(picked.id).await;
+            }
+            return Err(err);
         }
     };
 
@@ -192,7 +203,6 @@ async fn process_queue_item(
     storage: FileStorage,
     http: reqwest::Client,
     task: GDriveQueueRow,
-    folder_cache: FolderCache,
 ) -> Option<i64> {
     let Ok(conn) = storage.gdrive_conn() else {
         return None;
@@ -200,7 +210,7 @@ async fn process_queue_item(
     let res = if task.action == "delete" {
         execute_delete_task(&storage, &conn, &http, &task).await
     } else {
-        execute_upload_task(&storage, &conn, &http, &task, &folder_cache).await
+        execute_upload_task(&storage, &conn, &http, &task).await
     };
 
     match res {
@@ -258,7 +268,6 @@ pub async fn process_gdrive_queue_batch(storage: &FileStorage, http: &reqwest::C
         return false;
     }
 
-    let folder_cache: FolderCache = Arc::new(Mutex::new(HashMap::new()));
     let sem = Arc::new(Semaphore::new(MAX_CONCURRENT_UPLOADS));
     let mut handles = Vec::with_capacity(tasks.len());
 
@@ -268,10 +277,9 @@ pub async fn process_gdrive_queue_batch(storage: &FileStorage, http: &reqwest::C
         };
         let st = storage.clone();
         let cl = http.clone();
-        let cache = folder_cache.clone();
         handles.push(tokio::spawn(async move {
             let _p = permit;
-            process_queue_item(st, cl, task, cache).await
+            process_queue_item(st, cl, task).await
         }));
     }
 

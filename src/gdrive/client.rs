@@ -5,7 +5,7 @@ use serde::Deserialize;
 use std::path::Path;
 use tokio::io::AsyncReadExt;
 
-const DRIVE_API_BASE: &str = "https://www.googleapis.com/drive/v3";
+pub(crate) const DRIVE_API_BASE: &str = "https://www.googleapis.com/drive/v3";
 const DRIVE_UPLOAD_BASE: &str = "https://www.googleapis.com/upload/drive/v3";
 const FOLDER_MIME: &str = "application/vnd.google-apps.folder";
 const MULTIPART_THRESHOLD: u64 = 5 * 1024 * 1024;
@@ -144,57 +144,14 @@ pub async fn ensure_folder(
     parent_id: &str,
     folder_name: &str,
 ) -> Result<String, AppError> {
-    let escaped_name = escape_query_literal(folder_name);
-    let escaped_parent = escape_query_literal(parent_id);
-    let q = format!(
-        "name = '{escaped_name}' and '{escaped_parent}' in parents and mimeType = '{FOLDER_MIME}' and trashed = false"
-    );
-
-    let list_resp = http
-        .get(format!("{DRIVE_API_BASE}/files"))
-        .bearer_auth(token)
-        .query(&[("q", q.as_str()), ("fields", "files(id,name)"), ("pageSize", "1")])
-        .send()
-        .await
-        .map_err(|e| AppError::Internal(format!("Google Drive folder lookup failed: {e}")))?;
-
-    if list_resp.status().is_success() {
-        if let Ok(body) = list_resp.json::<FileListResp>().await {
-            if let Some(first) = body.files.and_then(|mut v| v.drain(..).next()) {
-                return Ok(first.id);
-            }
-        }
-    }
-
-    let create_resp = http
-        .post(format!("{DRIVE_API_BASE}/files"))
-        .bearer_auth(token)
-        .query(&[("fields", "id")])
-        .json(&serde_json::json!({
-            "name": folder_name,
-            "mimeType": FOLDER_MIME,
-            "parents": [parent_id]
-        }))
-        .send()
-        .await
-        .map_err(|e| AppError::Internal(format!("Google Drive folder create failed: {e}")))?;
-
-    if !create_resp.status().is_success() {
-        let body = create_resp.text().await.unwrap_or_default();
-        return Err(AppError::Internal(format!(
-            "Google Drive failed creating folder '{folder_name}': {body}"
-        )));
-    }
-
-    #[derive(Deserialize)]
-    struct CreatedId {
-        id: String,
-    }
-    let created: CreatedId = create_resp
-        .json()
-        .await
-        .map_err(|e| AppError::Internal(format!("Failed parsing created folder id: {e}")))?;
-    Ok(created.id)
+    crate::gdrive::folder_registry::ensure_folder_at_base(
+        DRIVE_API_BASE,
+        http,
+        token,
+        parent_id,
+        folder_name,
+    )
+    .await
 }
 
 pub async fn ensure_nested_folder_path(

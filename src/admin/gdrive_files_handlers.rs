@@ -1,11 +1,14 @@
 use crate::db::gdrive_accounts::{get_settings, list_accounts, set_last_routed_account};
 use crate::db::gdrive_files::{
-    delete_file_record, get_file, list_files, upsert_file, UpsertGDriveFile,
+    delete_file_record, delete_folder_tree_records, get_file, list_files,
+    list_folders_by_virtual_path, upsert_file, UpsertGDriveFile,
 };
 use crate::error::AppError;
 use crate::gdrive::client::{
-    delete_drive_file, download_file, ensure_folder, ensure_nested_folder_path,
-    upload_bytes_to_folder,
+    delete_drive_file, download_file, ensure_folder, upload_bytes_to_folder, DRIVE_API_BASE,
+};
+use crate::gdrive::folder_registry::{
+    ensure_account_folder_at_base, invalidate_account_folder_cache, resolve_nested_folder_path,
 };
 use crate::gdrive::oauth::get_valid_access_token;
 use crate::gdrive::restore_dispatch::{dispatch_restore_to_bucket, RestoreDispatchOutcome};
@@ -98,10 +101,18 @@ pub async fn create_drive_folder(
     let parent_id = if parent_prefix.is_empty() {
         root_id
     } else {
-        ensure_nested_folder_path(&http, &token, &root_id, parent_prefix).await?
+        resolve_nested_folder_path(Some(&conn), &http, &token, target_acc.id, &root_id, parent_prefix).await?
     };
 
-    let folder_id = ensure_folder(&http, &token, &parent_id, folder_name).await?;
+    let (folder_id, _) = ensure_account_folder_at_base(
+        DRIVE_API_BASE,
+        &http,
+        &token,
+        target_acc.id,
+        &parent_id,
+        folder_name,
+    )
+    .await?;
     let vpath = if parent_prefix.is_empty() {
         folder_name.to_string()
     } else {
@@ -211,7 +222,7 @@ pub async fn upload_drive_file(
     let parent_id = if clean_subdir.is_empty() {
         root_id
     } else {
-        ensure_nested_folder_path(&http, &token, &root_id, clean_subdir).await?
+        resolve_nested_folder_path(Some(&conn), &http, &token, picked.id, &root_id, clean_subdir).await?
     };
 
     let uploaded =
@@ -309,7 +320,12 @@ pub async fn delete_drive_file_handler(
     let http = build_http_client();
     let token = get_valid_access_token(&conn, &storage.config, &http, file.account_id).await?;
     delete_drive_file(&http, &token, &file.drive_file_id).await?;
-    delete_file_record(&conn, file.id).await?;
+    if file.is_folder {
+        delete_folder_tree_records(&conn, file.account_id, file.id, &file.virtual_path).await?;
+        invalidate_account_folder_cache(file.account_id).await;
+    } else {
+        delete_file_record(&conn, file.id).await?;
+    }
     let settings = get_settings(&conn, &storage.config).await?;
     let _ = refresh_account_quota_and_root(
         &conn,
@@ -321,6 +337,43 @@ pub async fn delete_drive_file_handler(
     .await;
 
     Ok((StatusCode::OK, Json(json!({ "success": true }))).into_response())
+}
+
+#[derive(Deserialize)]
+pub struct DeleteFolderQuery {
+    pub prefix: String,
+    pub account_id: Option<i64>,
+}
+
+/// Deletes all Drive folder instances matching `prefix` across connected accounts (or one account).
+pub async fn delete_drive_folder_handler(
+    State(storage): State<FileStorage>,
+    Query(q): Query<DeleteFolderQuery>,
+) -> Result<Response, AppError> {
+    let clean = q.prefix.trim_matches('/');
+    if clean.is_empty() {
+        return Err(AppError::BadRequest("Folder prefix is required".to_string()));
+    }
+    let conn = storage.gdrive_conn()?;
+    let folders = list_folders_by_virtual_path(&conn, clean, q.account_id).await?;
+    if folders.is_empty() {
+        return Err(AppError::NotFound(format!("Folder '/{clean}' not found")));
+    }
+
+    let http = build_http_client();
+    let settings = get_settings(&conn, &storage.config).await?;
+    let mut touched_accounts = std::collections::HashSet::new();
+    for folder in folders {
+        let token = get_valid_access_token(&conn, &storage.config, &http, folder.account_id).await?;
+        delete_drive_file(&http, &token, &folder.drive_file_id).await?;
+        delete_folder_tree_records(&conn, folder.account_id, folder.id, &folder.virtual_path).await?;
+        invalidate_account_folder_cache(folder.account_id).await;
+        touched_accounts.insert(folder.account_id);
+    }
+    for acc_id in &touched_accounts {
+        let _ = refresh_account_quota_and_root(&conn, &storage.config, &http, *acc_id, &settings.root_folder_name).await;
+    }
+    Ok((StatusCode::OK, Json(json!({ "success": true, "deleted_accounts": touched_accounts.len() }))).into_response())
 }
 
 pub async fn restore_to_bucket(

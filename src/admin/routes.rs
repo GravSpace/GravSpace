@@ -238,7 +238,7 @@ pub fn admin_router(
         .route("/gdrive/files/upload", post(gdrive_files_handlers::upload_drive_file).layer(axum::extract::DefaultBodyLimit::disable()))
         .route("/gdrive/files/{id}/download", get(gdrive_files_handlers::download_drive_file))
         .route("/gdrive/files/{id}", delete(gdrive_files_handlers::delete_drive_file_handler))
-        .route("/gdrive/folders", post(gdrive_files_handlers::create_drive_folder))
+        .route("/gdrive/folders", post(gdrive_files_handlers::create_drive_folder).delete(gdrive_files_handlers::delete_drive_folder_handler))
         .route("/gdrive/restore", post(gdrive_files_handlers::restore_to_bucket))
         .route("/gdrive/restore/folders", get(gdrive_restore_handlers::list_restore_folders))
         .route("/gdrive/restore/estimate", get(gdrive_restore_handlers::estimate_restore))

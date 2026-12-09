@@ -3,6 +3,8 @@ use crate::db::gdrive_accounts::{get_settings, list_accounts, set_account_status
 use crate::db::gdrive_files::{prune_account_files_except, upsert_file, UpsertGDriveFile};
 use crate::error::AppError;
 use crate::gdrive::client::{ensure_folder, fetch_about, walk_folder_tree};
+use crate::gdrive::folder_dedup::consolidate_duplicate_folders;
+use crate::gdrive::folder_registry::invalidate_account_folder_cache;
 use crate::gdrive::oauth::get_valid_access_token;
 use crate::storage::FileStorage;
 use serde::Serialize;
@@ -18,6 +20,7 @@ pub struct SyncDriveSummary {
     pub accounts_synced: usize,
     pub files_upserted: usize,
     pub files_pruned: usize,
+    pub folders_deduplicated: usize,
     pub errors: Vec<String>,
 }
 
@@ -50,7 +53,7 @@ pub async fn sync_single_account(
     http: &reqwest::Client,
     account_id: i64,
     root_folder_name: &str,
-) -> Result<(usize, usize), AppError> {
+) -> Result<(usize, usize, usize), AppError> {
     let token = get_valid_access_token(conn, cfg, http, account_id).await?;
     let about = fetch_about(http, &token).await?;
     let root_id = ensure_folder(http, &token, "root", root_folder_name).await?;
@@ -64,6 +67,11 @@ pub async fn sync_single_account(
         about.quota_trash_bytes,
     )
     .await?;
+
+    invalidate_account_folder_cache(account_id).await;
+    let folders_deduplicated = consolidate_duplicate_folders(http, &token, &root_id)
+        .await
+        .unwrap_or(0);
 
     let items = walk_folder_tree(http, &token, &root_id).await?;
     let mut seen = HashSet::with_capacity(items.len());
@@ -89,7 +97,7 @@ pub async fn sync_single_account(
     }
 
     let pruned = prune_account_files_except(conn, account_id, &seen).await?;
-    Ok((items.len(), pruned))
+    Ok((items.len(), pruned, folders_deduplicated))
 }
 
 /// Executes a full "Sync Drive" pass across all enabled accounts, reconciling remote Drive edits/deletions.
@@ -105,6 +113,7 @@ pub async fn sync_drive_pool(
         accounts_synced: 0,
         files_upserted: 0,
         files_pruned: 0,
+        folders_deduplicated: 0,
         errors: Vec::new(),
     };
 
@@ -121,10 +130,11 @@ pub async fn sync_drive_pool(
         )
         .await
         {
-            Ok((upserted, pruned)) => {
+            Ok((upserted, pruned, deduped)) => {
                 summary.accounts_synced += 1;
                 summary.files_upserted += upserted;
                 summary.files_pruned += pruned;
+                summary.folders_deduplicated += deduped;
             }
             Err(err) => {
                 let msg = format!("{}: {err}", acc.email);
