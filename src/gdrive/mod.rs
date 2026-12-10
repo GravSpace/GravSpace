@@ -11,3 +11,4 @@ pub mod restore_worker;
 pub mod resumable_upload;
 pub mod router;
 pub mod sync_service;
+pub mod sync_worker;
