@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import type { GDriveFileItem, GDriveOverview, RoutingStrategy } from './gdriveTypes'
 import { useGDriveShares } from './useGDriveShares'
+import { useGDriveSync } from './useGDriveSync'
 
 interface UseGDriveParams {
   apiBase: string
@@ -15,7 +16,6 @@ export function useGDriveData({ apiBase, authFetch }: UseGDriveParams) {
   const [search, setSearch] = useState('')
   const [accountFilter, setAccountFilter] = useState<string>('all')
   const [loading, setLoading] = useState(false)
-  const [syncingDrive, setSyncingDrive] = useState(false)
   const [uploading, setUploading] = useState(false)
 
   const shareOps = useGDriveShares({ apiBase, authFetch })
@@ -154,25 +154,13 @@ export function useGDriveData({ apiBase, authFetch }: UseGDriveParams) {
     await refreshAll()
   }
 
-  async function syncDrive() {
-    setSyncingDrive(true)
-    try {
-      const res = await authFetch(`${apiBase}/admin/gdrive/sync`, { method: 'POST' })
-      if (!res.ok) {
-        toast.error(await res.text())
-        return
-      }
-      const sum = await res.json()
-      const dedupNote = sum.folders_deduplicated > 0 ? `, ${sum.folders_deduplicated} duplicate folders merged` : ''
-      const errNote = sum.errors?.length ? ` (${sum.errors.length} errors)` : ''
-      toast.success(
-        `Sync Drive complete: ${sum.accounts_synced} accounts, ${sum.files_upserted} indexed, ${sum.files_pruned} pruned${dedupNote}${errNote}.`,
-      )
+  const { syncingDrive, syncDrive } = useGDriveSync({
+    apiBase,
+    authFetch,
+    onSyncCompleted: useCallback(async () => {
       await Promise.all([loadOverview(), loadFiles()])
-    } finally {
-      setSyncingDrive(false)
-    }
-  }
+    }, [loadOverview, loadFiles]),
+  })
 
   async function uploadFiles(fileList: FileList) {
     setUploading(true)

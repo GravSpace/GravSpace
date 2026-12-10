@@ -234,6 +234,7 @@ pub fn admin_router(
         .route("/gdrive/accounts/{id}/refresh", post(gdrive_handlers::refresh_account))
         .route("/gdrive/accounts/{id}", patch(gdrive_handlers::update_account).delete(gdrive_handlers::remove_account))
         .route("/gdrive/sync", post(gdrive_files_handlers::sync_drive))
+        .route("/gdrive/sync/status", get(gdrive_files_handlers::get_sync_status_handler))
         .route("/gdrive/files", get(gdrive_files_handlers::list_drive_files))
         .route("/gdrive/files/upload", post(gdrive_files_handlers::upload_drive_file).layer(axum::extract::DefaultBodyLimit::disable()))
         .route("/gdrive/files/{id}/download", get(gdrive_files_handlers::download_drive_file))
