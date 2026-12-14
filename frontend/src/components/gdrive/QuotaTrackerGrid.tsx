@@ -1,5 +1,5 @@
 import { Switch, SwitchThumb } from '@ui-sdk/react/switch'
-import { ArrowDown, ArrowUp, Folder, HardDrive, RefreshCw, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Folder, HardDrive, KeyRound, RefreshCw, RotateCcw, Trash2 } from 'lucide-react'
 import { Badge } from '../ui/badge'
 import { Button } from '../ui/button'
 import { formatBytes, type GDriveAccount, type RoutingStrategy } from './gdriveTypes'
@@ -11,6 +11,8 @@ interface Props {
   onRefreshAccount: (id: number) => void
   onUpdateAccount: (id: number, patch: { enabled?: boolean; priority_order?: number }) => void
   onDeleteAccount: (id: number, email: string) => void
+  onReloginOAuth?: (email: string) => void
+  onReloginManual?: (email: string) => void
 }
 
 function getInitials(acc: GDriveAccount): string {
@@ -29,6 +31,8 @@ export function QuotaTrackerGrid({
   onRefreshAccount,
   onUpdateAccount,
   onDeleteAccount,
+  onReloginOAuth,
+  onReloginManual,
 }: Props) {
   if (accounts.length === 0) {
     return (
@@ -179,6 +183,38 @@ export function QuotaTrackerGrid({
               </p>
             )}
 
+            {acc.status === 'auth_error' && (onReloginOAuth || onReloginManual) && (
+              <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-2 flex items-center justify-between gap-2 flex-wrap">
+                <span className="text-[11px] font-medium text-amber-800 dark:text-amber-300">
+                  Token expired or revoked — re-login required
+                </span>
+                <div className="flex items-center gap-1.5">
+                  {onReloginOAuth && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-6 px-2 text-[11px] gap-1"
+                      onClick={() => onReloginOAuth(acc.email)}
+                    >
+                      <RotateCcw className="w-3 h-3" /> Re-login OAuth
+                    </Button>
+                  )}
+                  {onReloginManual && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-6 px-2 text-[11px] gap-1"
+                      onClick={() => onReloginManual(acc.email)}
+                    >
+                      <KeyRound className="w-3 h-3" /> Manual Token
+                    </Button>
+                  )}
+                </div>
+              </div>
+            )}
+
             <div className="flex items-center justify-between pt-2.5 border-t border-border/70 gap-2">
               <div className="flex items-center gap-1">
                 <span className="text-[11px] font-medium text-muted-foreground mr-1">
@@ -212,6 +248,19 @@ export function QuotaTrackerGrid({
               </div>
 
               <div className="flex items-center gap-1">
+                {onReloginManual && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="h-7 w-7"
+                    aria-label={`Re-login ${acc.email}`}
+                    title="Re-login / update refresh token"
+                    onClick={() => onReloginManual(acc.email)}
+                  >
+                    <KeyRound className="w-3.5 h-3.5" />
+                  </Button>
+                )}
                 <Button
                   type="button"
                   variant="ghost"

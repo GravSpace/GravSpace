@@ -597,4 +597,33 @@ describe('Google Drive Multi-Account UI', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Retry File' }))
     expect(onRetryJob).toHaveBeenCalledWith(21, 102)
   })
+
+  test('QuotaTrackerGrid shows re-login OAuth and manual token actions on auth_error', () => {
+    const onReloginOAuth = vi.fn()
+    const onReloginManual = vi.fn()
+    const expiredAcc: GDriveAccount = {
+      ...sampleAccounts[0],
+      status: 'auth_error',
+      last_error: 'Google OAuth token expired or revoked (invalid_grant). Please re-login this account.',
+    }
+
+    render(
+      <QuotaTrackerGrid
+        accounts={[expiredAcc]}
+        strategy="most_available"
+        onRefreshAccount={vi.fn()}
+        onUpdateAccount={vi.fn()}
+        onDeleteAccount={vi.fn()}
+        onReloginOAuth={onReloginOAuth}
+        onReloginManual={onReloginManual}
+      />,
+    )
+
+    expect(screen.getByText('Token expired or revoked — re-login required')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /Re-login OAuth/i }))
+    expect(onReloginOAuth).toHaveBeenCalledWith('one@gmail.com')
+
+    fireEvent.click(screen.getByRole('button', { name: /Manual Token/i }))
+    expect(onReloginManual).toHaveBeenCalledWith('one@gmail.com')
+  })
 })

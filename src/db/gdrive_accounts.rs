@@ -313,14 +313,24 @@ pub async fn update_tokens(
     conn: &Connection,
     id: i64,
     access_enc: &str,
+    refresh_enc: Option<&str>,
     expires_at: i64,
 ) -> Result<(), AppError> {
-    conn.execute(
-        "UPDATE gdrive_accounts SET access_token_enc = ?1, token_expires_at = ?2, status = 'healthy', last_error = NULL WHERE id = ?3",
-        params![access_enc, expires_at, id],
-    )
-    .await
-    .map_err(|e| DbError::Query(e.to_string()))?;
+    if let Some(rt_enc) = refresh_enc.filter(|s| !s.is_empty()) {
+        conn.execute(
+            "UPDATE gdrive_accounts SET access_token_enc = ?1, refresh_token_enc = ?2, token_expires_at = ?3, status = 'healthy', last_error = NULL WHERE id = ?4",
+            params![access_enc, rt_enc, expires_at, id],
+        )
+        .await
+        .map_err(|e| DbError::Query(e.to_string()))?;
+    } else {
+        conn.execute(
+            "UPDATE gdrive_accounts SET access_token_enc = ?1, token_expires_at = ?2, status = 'healthy', last_error = NULL WHERE id = ?3",
+            params![access_enc, expires_at, id],
+        )
+        .await
+        .map_err(|e| DbError::Query(e.to_string()))?;
+    }
     Ok(())
 }
 

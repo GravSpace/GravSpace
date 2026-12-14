@@ -7,6 +7,9 @@ use crate::vault::crypto::{decrypt_secret, encrypt_secret};
 use hmac::{Hmac, Mac};
 use serde::Deserialize;
 use sha2::Sha256;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex as StdMutex, OnceLock};
+use tokio::sync::Mutex as AsyncMutex;
 use turso::Connection;
 
 type HmacSha256 = Hmac<Sha256>;
@@ -79,14 +82,24 @@ pub fn verify_oauth_state(secret: &str, state: &str) -> Result<(String, String),
     Ok((username.to_string(), redirect_uri))
 }
 
-pub fn build_auth_url(client_id: &str, redirect_uri: &str, state: &str) -> String {
-    format!(
+pub fn build_auth_url(
+    client_id: &str,
+    redirect_uri: &str,
+    state: &str,
+    login_hint: Option<&str>,
+) -> String {
+    let mut url = format!(
         "{GOOGLE_AUTH_URL}?client_id={}&redirect_uri={}&response_type=code&scope={}&access_type=offline&prompt=consent&include_granted_scopes=true&state={}",
         encode_uri_component(client_id),
         encode_uri_component(redirect_uri),
         encode_uri_component(GOOGLE_DRIVE_SCOPE),
         encode_uri_component(state),
-    )
+    );
+    if let Some(hint) = login_hint.map(str::trim).filter(|s| !s.is_empty()) {
+        url.push_str("&login_hint=");
+        url.push_str(&encode_uri_component(hint));
+    }
+    url
 }
 
 pub async fn exchange_code(
@@ -151,6 +164,20 @@ pub async fn refresh_access_token(
         .map_err(|e| AppError::Internal(format!("Failed parsing Google refresh response: {e}")))
 }
 
+static REFRESH_LOCKS: OnceLock<StdMutex<HashMap<i64, Arc<AsyncMutex<()>>>>> = OnceLock::new();
+
+fn account_refresh_lock(account_id: i64) -> Arc<AsyncMutex<()>> {
+    let map_lock = REFRESH_LOCKS.get_or_init(|| StdMutex::new(HashMap::new()));
+    let mut map = map_lock.lock().unwrap_or_else(|e| e.into_inner());
+    map.entry(account_id)
+        .or_insert_with(|| Arc::new(AsyncMutex::new(())))
+        .clone()
+}
+
+pub fn is_invalid_grant_error(msg: &str) -> bool {
+    msg.contains("invalid_grant")
+}
+
 /// Returns a decrypted, non-expired access token for `account_id`, refreshing via Google OAuth when needed.
 pub async fn get_valid_access_token(
     conn: &Connection,
@@ -169,7 +196,21 @@ pub async fn get_valid_access_token(
         }
     }
 
-    let refresh_bytes = decrypt_secret(&tokens.refresh_token_enc)?;
+    // Serialize refreshes per account so concurrent tasks don't race on token rotation.
+    let lock = account_refresh_lock(account_id);
+    let _guard = lock.lock().await;
+
+    let latest = get_account_tokens(conn, account_id)
+        .await?
+        .ok_or_else(|| AppError::NotFound(format!("Google Drive account {account_id} not found")))?;
+    let now = chrono::Utc::now().timestamp();
+    if !latest.access_token_enc.is_empty() && latest.token_expires_at > now + 60 {
+        if let Ok(bytes) = decrypt_secret(&latest.access_token_enc) {
+            return Ok(String::from_utf8_lossy(&bytes).to_string());
+        }
+    }
+
+    let refresh_bytes = decrypt_secret(&latest.refresh_token_enc)?;
     let refresh_token = String::from_utf8_lossy(&refresh_bytes).to_string();
     let (client_id, client_secret) = get_effective_oauth_creds(conn, cfg).await?;
 
@@ -177,13 +218,26 @@ pub async fn get_valid_access_token(
         Ok(refreshed) => {
             let expires_at = now + refreshed.expires_in.unwrap_or(3500);
             let enc_access = encrypt_secret(refreshed.access_token.as_bytes())?;
-            update_tokens(conn, account_id, &enc_access, expires_at).await?;
+            let enc_refresh = match refreshed.refresh_token.as_deref() {
+                Some(rt) if !rt.is_empty() => Some(encrypt_secret(rt.as_bytes())?),
+                _ => None,
+            };
+            update_tokens(conn, account_id, &enc_access, enc_refresh.as_deref(), expires_at).await?;
             Ok(refreshed.access_token)
         }
         Err(err) => {
-            let msg = err.to_string();
+            let raw = err.to_string();
+            let msg = if is_invalid_grant_error(&raw) {
+                "Google OAuth token expired or revoked (invalid_grant). Please re-login this account.".to_string()
+            } else {
+                raw
+            };
             let _ = set_account_status(conn, account_id, "auth_error", Some(&msg)).await;
-            Err(err)
+            Err(if is_invalid_grant_error(&msg) {
+                AppError::Unauthorized(msg)
+            } else {
+                err
+            })
         }
     }
 }
@@ -202,5 +256,20 @@ mod tests {
 
         let tampered = format!("{state}00");
         assert!(verify_oauth_state("test-secret", &tampered).is_err());
+    }
+
+    #[test]
+    fn build_auth_url_includes_optional_login_hint() {
+        let plain = build_auth_url("cid", "http://localhost/cb", "st", None);
+        assert!(!plain.contains("login_hint="));
+
+        let hinted = build_auth_url("cid", "http://localhost/cb", "st", Some("user@gmail.com"));
+        assert!(hinted.contains("&login_hint=user%40gmail.com"));
+    }
+
+    #[test]
+    fn detects_invalid_grant_error() {
+        assert!(is_invalid_grant_error(r#"Unauthorized: {"error":"invalid_grant"}"#));
+        assert!(!is_invalid_grant_error("network timeout"));
     }
 }

@@ -29,7 +29,11 @@ export const Route = createFileRoute('/admin/gdrive')({
 function GDrivePage() {
   const { authFetch } = useAuth()
   const [activeTab, setActiveTab] = useState<'overview' | 'files' | 'shares'>('overview')
-  const [openConnect, setOpenConnect] = useState(false)
+  const [connectModal, setConnectModal] = useState<{
+    open: boolean
+    tab: 'oauth' | 'manual'
+    email: string | null
+  }>({ open: false, tab: 'oauth', email: null })
   const [openSettings, setOpenSettings] = useState(false)
   const [openShareDialog, setOpenShareDialog] = useState(false)
   const [restoreTarget, setRestoreTarget] = useState<RestoreTargetSpec | null>(null)
@@ -82,7 +86,7 @@ function GDrivePage() {
               <Settings2 className="w-3.5 h-3.5" />
               Pool Settings
             </Button>
-            <Button type="button" size="sm" onClick={() => setOpenConnect(true)} className="h-8 text-xs gap-1.5">
+            <Button type="button" size="sm" onClick={() => setConnectModal({ open: true, tab: 'oauth', email: null })} className="h-8 text-xs gap-1.5">
               <Plus className="w-3.5 h-3.5" />
               Connect Account
             </Button>
@@ -116,6 +120,8 @@ function GDrivePage() {
                 onRefreshAccount={gdrive.refreshAccountQuota}
                 onUpdateAccount={gdrive.updateAccount}
                 onDeleteAccount={gdrive.deleteAccount}
+                onReloginOAuth={(email) => void gdrive.startOAuthConnect(email)}
+                onReloginManual={(email) => setConnectModal({ open: true, tab: 'manual', email })}
               />
             </TabsPanel>
 
@@ -174,12 +180,14 @@ function GDrivePage() {
       </main>
 
       <ConnectAccountDialog
-        open={openConnect}
-        onClose={() => setOpenConnect(false)}
+        open={connectModal.open}
+        onClose={() => setConnectModal((prev) => ({ ...prev, open: false }))}
         settings={settings}
         onSaveOAuth={(patch) => gdrive.updateSettings(patch)}
         onStartOAuth={gdrive.startOAuthConnect}
         onConnectManual={gdrive.connectManualAccount}
+        initialTab={connectModal.tab}
+        reloginEmail={connectModal.email}
       />
       <PoolSettingsDialog open={openSettings} onClose={() => setOpenSettings(false)} settings={settings} onSave={(patch) => gdrive.updateSettings(patch)} />
       <ShareToGDriveDialog

@@ -137,8 +137,16 @@ pub async fn sync_drive_pool(
                 summary.folders_deduplicated += deduped;
             }
             Err(err) => {
-                let msg = format!("{}: {err}", acc.email);
-                let _ = set_account_status(&conn, acc.id, "error", Some(&err.to_string())).await;
+                let err_str = err.to_string();
+                let msg = format!("{}: {err_str}", acc.email);
+                let next_status = if matches!(err, AppError::Unauthorized(_))
+                    || crate::gdrive::oauth::is_invalid_grant_error(&err_str)
+                {
+                    "auth_error"
+                } else {
+                    "error"
+                };
+                let _ = set_account_status(&conn, acc.id, next_status, Some(&err_str)).await;
                 summary.errors.push(msg);
             }
         }

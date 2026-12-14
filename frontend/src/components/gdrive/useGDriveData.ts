@@ -86,10 +86,11 @@ export function useGDriveData({ apiBase, authFetch }: UseGDriveParams) {
     return true
   }
 
-  async function startOAuthConnect() {
+  async function startOAuthConnect(loginHint?: string) {
     const redirectUri = `${window.location.origin}/api/admin/gdrive/oauth/callback`
+    const hintParam = loginHint ? `&login_hint=${encodeURIComponent(loginHint)}` : ''
     const res = await authFetch(
-      `${apiBase}/admin/gdrive/oauth/start?redirect_uri=${encodeURIComponent(redirectUri)}`,
+      `${apiBase}/admin/gdrive/oauth/start?redirect_uri=${encodeURIComponent(redirectUri)}${hintParam}`,
     )
     if (!res.ok) {
       toast.error(await res.text())
