@@ -168,6 +168,7 @@ pub async fn update_pool_settings(
 #[derive(Deserialize)]
 pub struct OAuthStartQuery {
     pub redirect_uri: Option<String>,
+    pub login_hint: Option<String>,
 }
 
 pub async fn oauth_start(
@@ -184,7 +185,12 @@ pub async fn oauth_start(
         query.redirect_uri.as_deref(),
     );
     let state = sign_oauth_state(&storage.config.jwt_secret, &ctx.username, &redirect_uri)?;
-    let auth_url = build_auth_url(&client_id, &redirect_uri, &state);
+    let auth_url = build_auth_url(
+        &client_id,
+        &redirect_uri,
+        &state,
+        query.login_hint.as_deref(),
+    );
     Ok((StatusCode::OK, Json(json!({ "auth_url": auth_url, "redirect_uri": redirect_uri }))).into_response())
 }
 

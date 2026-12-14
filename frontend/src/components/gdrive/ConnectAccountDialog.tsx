@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   Dialog,
   DialogBackdrop,
@@ -23,12 +23,14 @@ interface Props {
   onClose: () => void
   settings: GDriveSettings | undefined
   onSaveOAuth: (patch: { client_id: string; client_secret?: string }) => Promise<boolean>
-  onStartOAuth: () => Promise<boolean>
+  onStartOAuth: (loginHint?: string) => Promise<boolean>
   onConnectManual: (payload: {
     refresh_token: string
     client_id?: string
     client_secret?: string
   }) => Promise<boolean>
+  initialTab?: 'oauth' | 'manual'
+  reloginEmail?: string | null
 }
 
 export function ConnectAccountDialog({
@@ -38,12 +40,18 @@ export function ConnectAccountDialog({
   onSaveOAuth,
   onStartOAuth,
   onConnectManual,
+  initialTab = 'oauth',
+  reloginEmail = null,
 }: Props) {
-  const [tab, setTab] = useState<'oauth' | 'manual'>('oauth')
+  const [tab, setTab] = useState<'oauth' | 'manual'>(initialTab)
   const [clientId, setClientId] = useState(settings?.client_id || '')
   const [clientSecret, setClientSecret] = useState('')
   const [refreshToken, setRefreshToken] = useState('')
   const [submitting, setSubmitting] = useState(false)
+
+  useEffect(() => {
+    if (open) setTab(initialTab)
+  }, [open, initialTab])
 
   const origin = typeof window !== 'undefined' ? window.location.origin : ''
   const callbackUrl = origin
@@ -60,7 +68,7 @@ export function ConnectAccountDialog({
         })
         if (!saved) return
       }
-      await onStartOAuth()
+      await onStartOAuth(reloginEmail ?? undefined)
     } finally {
       setSubmitting(false)
     }
@@ -112,7 +120,9 @@ export function ConnectAccountDialog({
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <DialogTitle className="text-sm font-semibold">Connect Google Drive Account</DialogTitle>
+                <DialogTitle className="text-sm font-semibold">
+                  {reloginEmail ? 'Re-login Google Drive Account' : 'Connect Google Drive Account'}
+                </DialogTitle>
                 {settings?.oauth_configured && (
                   <Badge
                     variant="outline"
@@ -123,7 +133,9 @@ export function ConnectAccountDialog({
                 )}
               </div>
               <DialogDescription className="text-xs text-muted-foreground mt-0.5">
-                Pool quota from another Google account into /{settings?.root_folder_name || 'gDrive'}.
+                {reloginEmail
+                  ? `Re-authenticate ${reloginEmail} to refresh credentials without losing indexed files.`
+                  : `Pool quota from another Google account into /${settings?.root_folder_name || 'gDrive'}.`}
               </DialogDescription>
             </div>
           </div>

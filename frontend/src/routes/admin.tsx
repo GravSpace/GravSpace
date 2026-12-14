@@ -7,6 +7,7 @@ import { MobileTopBar } from '../components/MobileTopBar'
 import { TransferManager } from '../components/TransferManager'
 import { PasswordOnboardingModal } from '../components/PasswordOnboardingModal'
 import { SidebarProvider, SidebarInset } from '../components/ui/sidebar'
+import { useGDriveSyncNotifications } from '../components/gdrive/useGDriveSync'
 
 export const Route = createFileRoute('/admin')({
   beforeLoad: () => {
@@ -23,6 +24,7 @@ export const Route = createFileRoute('/admin')({
 function AdminLayout() {
   const { authState } = useAuth()
   const navigate = useNavigate()
+  useGDriveSyncNotifications()
 
   useEffect(() => {
     if (!authState.isAuthenticated) {

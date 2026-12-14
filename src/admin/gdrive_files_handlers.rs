@@ -14,7 +14,8 @@ use crate::gdrive::oauth::get_valid_access_token;
 use crate::gdrive::restore_dispatch::{dispatch_restore_to_bucket, RestoreDispatchOutcome};
 use crate::gdrive::restore_service::RestoreToBucketRequest;
 use crate::gdrive::router::{pick_account_for_upload, RoutingStrategy};
-use crate::gdrive::sync_service::{refresh_account_quota_and_root, sync_drive_pool};
+use crate::gdrive::sync_service::refresh_account_quota_and_root;
+use crate::gdrive::sync_worker::{get_sync_status, start_background_sync};
 use crate::storage::FileStorage;
 use axum::{
     body::Body,
@@ -34,9 +35,22 @@ fn build_http_client() -> reqwest::Client {
 }
 
 pub async fn sync_drive(State(storage): State<FileStorage>) -> Result<Response, AppError> {
-    let http = build_http_client();
-    let summary = sync_drive_pool(&storage, &http).await?;
-    Ok((StatusCode::OK, Json(summary)).into_response())
+    let outcome = start_background_sync(storage).await;
+    Ok((
+        StatusCode::ACCEPTED,
+        Json(json!({
+            "mode": "async_job",
+            "already_running": outcome.already_running,
+            "status": outcome.state.status,
+            "started_at": outcome.state.started_at,
+        })),
+    )
+        .into_response())
+}
+
+pub async fn get_sync_status_handler() -> Result<Response, AppError> {
+    let status = get_sync_status().await;
+    Ok((StatusCode::OK, Json(status)).into_response())
 }
 
 #[derive(Deserialize)]
