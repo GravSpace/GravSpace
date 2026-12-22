@@ -107,21 +107,24 @@ export function useBatchOperations(
     [selectedKeys, setSelectedKeys],
   )
 
-  const toggleAll = useCallback((currentItems: (S3Object | string)[], checked: boolean) => {
-    if (checked) {
-      const allKeys = new Set<string>()
-      for (const item of currentItems) {
-        allKeys.add(typeof item === 'string' ? item : item.Key)
+  const toggleAll = useCallback(
+    (currentItems: (S3Object | string)[], checked: boolean) => {
+      if (checked) {
+        const allKeys = new Set<string>()
+        for (const item of currentItems) {
+          allKeys.add(typeof item === 'string' ? item : item.Key)
+        }
+        setSelectedKeys(allKeys)
+      } else {
+        setSelectedKeys(new Set())
       }
-      setSelectedKeys(allKeys)
-    } else {
-      setSelectedKeys(new Set())
-    }
-  }, [])
+    },
+    [setSelectedKeys],
+  )
 
   const clearSelection = useCallback(() => {
     setSelectedKeys(new Set())
-  }, [])
+  }, [setSelectedKeys])
 
   const executeBulkDelete = useCallback(
     async (
@@ -134,16 +137,34 @@ export function useBatchOperations(
       setIsDeleting(true)
       const keys = Array.from(selectedKeys)
       try {
-        const res = await authFetch(`${apiBase}/admin/buckets/${bucketName}/objects/bulk-delete`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ keys }),
-        })
+        const res = await authFetch(
+          `${apiBase}/admin/buckets/${encodeURIComponent(bucketName)}/objects/bulk-delete`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ keys }),
+          },
+        )
         if (!res.ok) {
           const err = await res.text().catch(() => '')
           throw new Error(err || `Failed with status ${res.status}`)
         }
-        toast.success(`Successfully deleted ${keys.length} items`)
+        const data = await res.json().catch(() => null)
+        const deletedCount = typeof data?.deleted_count === 'number' ? data.deleted_count : keys.length
+        const failedCount = typeof data?.failed_count === 'number' ? data.failed_count : 0
+        const firstErr = data?.errors?.[0]?.error
+        if (failedCount > 0 || deletedCount === 0) {
+          const detail = firstErr ? `: ${firstErr}` : ''
+          if (deletedCount > 0) {
+            toast.warning(`Deleted ${deletedCount} of ${keys.length} items (${failedCount} failed)${detail}`)
+            clearSelection()
+            onSuccess?.()
+          } else {
+            toast.error(`Bulk delete failed (${failedCount || keys.length} failed)${detail}`)
+          }
+          return
+        }
+        toast.success(`Successfully deleted ${deletedCount} items`)
         clearSelection()
         onSuccess?.()
       } catch (err: any) {

@@ -35,12 +35,15 @@ impl FileStorage {
         db::objects::restore_object(&conn, bucket, key, version_id).await?;
         let trash_path = self.trash_path(bucket, key, version_id);
         let live_path = self.object_path(bucket, key, version_id);
-        if let Some(parent) = live_path.parent() {
-            let _ = fs::create_dir_all(parent);
-        }
-        if trash_path.exists() {
-            let _ = fs::rename(&trash_path, &live_path);
-        }
+        let _ = tokio::task::spawn_blocking(move || {
+            if let Some(parent) = live_path.parent() {
+                let _ = fs::create_dir_all(parent);
+            }
+            if trash_path.exists() {
+                let _ = fs::rename(&trash_path, &live_path);
+            }
+        })
+        .await;
         self.invalidate_object_list_cache(bucket, key).await;
 
         if !key.ends_with('/') {
@@ -73,13 +76,16 @@ impl FileStorage {
         let conn = self.db.conn()?;
         db::objects::hard_delete_object(&conn, bucket, key, version_id).await?;
         let trash_path = self.trash_path(bucket, key, version_id);
-        if trash_path.exists() {
-            let _ = fs::remove_file(&trash_path);
-        }
         let live_path = self.object_path(bucket, key, version_id);
-        if live_path.exists() {
-            let _ = fs::remove_file(&live_path);
-        }
+        let _ = tokio::task::spawn_blocking(move || {
+            if trash_path.exists() {
+                let _ = fs::remove_file(&trash_path);
+            }
+            if live_path.exists() {
+                let _ = fs::remove_file(&live_path);
+            }
+        })
+        .await;
         Ok(())
     }
 

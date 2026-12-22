@@ -12,6 +12,7 @@ pub mod gdrive_restore_logs;
 pub mod gdrive_restore_state;
 pub mod gdrive_share_states;
 pub mod gdrive_shares;
+pub mod legacy_cleanup;
 pub mod migration;
 pub mod multipart;
 pub mod objects;

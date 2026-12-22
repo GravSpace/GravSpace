@@ -30,6 +30,18 @@ pub struct ObjectRow {
     pub is_deduplicated: bool,
 }
 
+fn escape_like_prefix(prefix: &str) -> String {
+    let mut out = String::with_capacity(prefix.len() + 1);
+    for ch in prefix.chars() {
+        if matches!(ch, '\\' | '%' | '_') {
+            out.push('\\');
+        }
+        out.push(ch);
+    }
+    out.push('%');
+    out
+}
+
 pub async fn upsert_object(conn: &Connection, obj: &ObjectRow) -> Result<(), AppError> {
     let table = crate::db::shards::object_table_for_bucket(&obj.bucket);
     if obj.is_latest {
@@ -39,15 +51,21 @@ pub async fn upsert_object(conn: &Connection, obj: &ObjectRow) -> Result<(), App
             .map_err(|e| DbError::Query(e.to_string()))?;
     }
 
+    let modified_at = if obj.modified_at.trim().is_empty() {
+        chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
+    } else {
+        obj.modified_at.clone()
+    };
+
     let insert_sql = format!(
         r#"INSERT INTO {table} (
-            bucket, key, version_id, size, etag, content_type, is_latest,
+            bucket, key, version_id, size, etag, content_type, modified_at, is_latest,
             encryption_type, retain_until_date, legal_hold, lock_mode,
             content_hash, compression_type, original_size, is_deduplicated
-        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)
+        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)
         ON CONFLICT(bucket, key, version_id) DO UPDATE SET
             size = excluded.size, etag = excluded.etag, content_type = excluded.content_type,
-            modified_at = CURRENT_TIMESTAMP, is_latest = excluded.is_latest,
+            modified_at = excluded.modified_at, is_latest = excluded.is_latest,
             encryption_type = excluded.encryption_type, retain_until_date = excluded.retain_until_date,
             legal_hold = excluded.legal_hold, lock_mode = excluded.lock_mode,
             content_hash = excluded.content_hash, deleted_at = NULL"#
@@ -57,7 +75,7 @@ pub async fn upsert_object(conn: &Connection, obj: &ObjectRow) -> Result<(), App
         &insert_sql,
         params![
             obj.bucket.as_str(), obj.key.as_str(), obj.version_id.as_str(), obj.size,
-            obj.etag.clone(), obj.content_type.clone(), obj.is_latest as i64,
+            obj.etag.clone(), obj.content_type.clone(), modified_at, obj.is_latest as i64,
             obj.encryption_type.clone(), obj.retain_until_date.clone(), obj.legal_hold as i64,
             obj.lock_mode.clone(), obj.content_hash.clone(), obj.compression_type.clone(),
             obj.original_size, obj.is_deduplicated as i64
@@ -67,6 +85,25 @@ pub async fn upsert_object(conn: &Connection, obj: &ObjectRow) -> Result<(), App
     .map_err(|e| DbError::Query(e.to_string()))?;
 
     Ok(())
+}
+
+pub async fn get_object_any_status(
+    conn: &Connection,
+    bucket: &str,
+    key: &str,
+    version_id: &str,
+) -> Result<Option<ObjectRow>, AppError> {
+    let table = crate::db::shards::object_table_for_bucket(bucket);
+    let sql = format!("SELECT {OBJECT_COLS} FROM {table} WHERE bucket = ?1 AND key = ?2 AND version_id = ?3 LIMIT 1");
+    let mut rows = conn
+        .query(&sql, params![bucket, key, version_id])
+        .await
+        .map_err(|e| DbError::Query(e.to_string()))?;
+    if let Some(row) = rows.next().await.map_err(|e| DbError::Query(e.to_string()))? {
+        Ok(Some(row_to_object(&row)?))
+    } else {
+        Ok(None)
+    }
 }
 
 pub async fn get_object(
@@ -111,15 +148,16 @@ pub async fn list_objects_paged(
     let start_key = start_after.unwrap_or("");
     let max_rows = limit.unwrap_or(10_000) as i64;
 
+    let pattern = escape_like_prefix(prefix);
     let sql = format!(
         "SELECT {OBJECT_COLS} FROM {table} \
-         WHERE bucket = ?1 AND is_latest = TRUE AND deleted_at IS NULL AND key LIKE ?2 \
+         WHERE bucket = ?1 AND is_latest = TRUE AND deleted_at IS NULL AND key LIKE ?2 ESCAPE '\\' \
            AND (?3 = '' OR key > ?3) \
          ORDER BY key ASC LIMIT ?4"
     );
 
     let mut rows = conn
-        .query(&sql, params![bucket, format!("{prefix}%"), start_key, max_rows])
+        .query(&sql, params![bucket, pattern.as_str(), start_key, max_rows])
         .await
         .map_err(|e| DbError::Query(e.to_string()))?;
 
@@ -178,7 +216,7 @@ pub async fn hard_delete_object(
     let table = crate::db::shards::object_table_for_bucket(bucket);
     let tag_table = crate::db::shards::object_tags_table_for_bucket(bucket);
 
-    // Collect matching object IDs to clean up sharded tags before deleting object rows
+    // Collect matching object IDs first so no execute runs while the cursor is open
     let mut id_rows = if version_id.is_empty() {
         let sql = format!("SELECT id FROM {table} WHERE bucket = ?1 AND key = ?2");
         conn.query(&sql, params![bucket, key]).await.map_err(|e| DbError::Query(e.to_string()))?
@@ -186,11 +224,17 @@ pub async fn hard_delete_object(
         let sql = format!("SELECT id FROM {table} WHERE bucket = ?1 AND key = ?2 AND version_id = ?3");
         conn.query(&sql, params![bucket, key, version_id]).await.map_err(|e| DbError::Query(e.to_string()))?
     };
+    let mut obj_ids = Vec::new();
     while let Some(row) = id_rows.next().await.map_err(|e| DbError::Query(e.to_string()))? {
         if let Ok(obj_id) = row.get::<i64>(0) {
-            let del_tag = format!("DELETE FROM {tag_table} WHERE object_id = ?1");
-            conn.execute(&del_tag, params![obj_id]).await.map_err(|e| DbError::Query(e.to_string()))?;
+            obj_ids.push(obj_id);
         }
+    }
+    drop(id_rows);
+
+    for obj_id in obj_ids {
+        let del_tag = format!("DELETE FROM {tag_table} WHERE object_id = ?1");
+        conn.execute(&del_tag, params![obj_id]).await.map_err(|e| DbError::Query(e.to_string()))?;
     }
 
     if version_id.is_empty() {
@@ -345,8 +389,8 @@ pub async fn get_keys_by_prefix(
     prefix: &str,
 ) -> Result<Vec<String>, AppError> {
     let table = crate::db::shards::object_table_for_bucket(bucket);
-    let pattern = format!("{}%", prefix);
-    let sql = format!("SELECT DISTINCT key FROM {table} WHERE bucket = ?1 AND key LIKE ?2 AND deleted_at IS NULL");
+    let pattern = escape_like_prefix(prefix);
+    let sql = format!("SELECT DISTINCT key FROM {table} WHERE bucket = ?1 AND key LIKE ?2 ESCAPE '\\' AND deleted_at IS NULL");
     let mut rows = conn
         .query(&sql, params![bucket, pattern.as_str()])
         .await

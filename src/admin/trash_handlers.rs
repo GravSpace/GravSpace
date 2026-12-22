@@ -98,13 +98,30 @@ pub async fn bulk_delete_trash_objects(
     State(storage): State<FileStorage>,
     Json(payload): Json<BulkDeleteTrashPayload>,
 ) -> Result<Response, AppError> {
+    let mut deleted_count = 0usize;
+    let mut errors = Vec::new();
     for item in payload.items {
         let bucket = item.bucket.as_deref().unwrap_or("");
         let key = item.key.as_deref().unwrap_or("");
         let v_id = item.version_id.as_deref().unwrap_or("");
-        let _ = storage.delete_trash_object(bucket, key, v_id).await;
+        match storage.delete_trash_object(bucket, key, v_id).await {
+            Ok(()) => deleted_count += 1,
+            Err(err) => {
+                tracing::warn!("Bulk trash delete failed for {bucket}/{key}: {err}");
+                errors.push(json!({ "bucket": bucket, "key": key, "error": err.to_string() }));
+            }
+        }
     }
-    Ok((StatusCode::OK, Json(json!({ "success": true }))).into_response())
+    Ok((
+        StatusCode::OK,
+        Json(json!({
+            "success": errors.is_empty(),
+            "deleted_count": deleted_count,
+            "failed_count": errors.len(),
+            "errors": errors,
+        })),
+    )
+        .into_response())
 }
 
 pub async fn empty_trash(

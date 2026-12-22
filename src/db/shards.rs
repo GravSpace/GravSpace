@@ -43,6 +43,7 @@ pub async fn init_partitioned_tables(conn: &Connection) -> Result<(), AppError> 
     }
     ensure_objects_all_view(conn).await?;
     crate::db::shard_migration::migrate_to_sharded_tables(conn).await?;
+    crate::db::legacy_cleanup::cleanup_legacy_duplicates(conn).await?;
     Ok(())
 }
 

@@ -20,6 +20,19 @@ pub struct ListObjectsQuery {
     pub versions: Option<bool>,
 }
 
+fn format_utc_timestamp(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    let iso = trimmed.replace(' ', "T");
+    if iso.ends_with('Z') || iso.contains('+') || iso.rfind('-').is_some_and(|i| i > 10) {
+        iso
+    } else {
+        format!("{iso}Z")
+    }
+}
+
 pub async fn list_objects(
     State(storage): State<FileStorage>,
     Path(bucket): Path<String>,
@@ -35,15 +48,16 @@ pub async fn list_objects(
     let mut seen_prefixes = HashSet::new();
 
     for o in raw_objects {
+        let clean_key = o.key.trim_start_matches('/');
         if let Some(ref q) = query.search {
-            if !q.is_empty() && !o.key.to_lowercase().contains(&q.to_lowercase()) {
+            if !q.is_empty() && !clean_key.to_lowercase().contains(&q.to_lowercase()) {
                 continue;
             }
         }
 
         // Folder grouping with delimiter
         if !delimiter.is_empty() {
-            let rel = o.key.strip_prefix(&prefix).unwrap_or(&o.key);
+            let rel = clean_key.strip_prefix(&prefix).unwrap_or(clean_key);
             if let Some((dir, _)) = rel.split_once(&delimiter) {
                 let full_prefix = format!("{prefix}{dir}{delimiter}");
                 if seen_prefixes.insert(full_prefix.clone()) {
@@ -53,18 +67,19 @@ pub async fn list_objects(
             }
         }
 
+        let mod_utc = format_utc_timestamp(&o.modified_at);
         objects.push(json!({
-            "Key": o.key,
-            "key": o.key,
+            "Key": clean_key,
+            "key": clean_key,
             "Size": o.size,
             "size": o.size,
             "ETag": o.etag,
             "etag": o.etag,
             "ContentType": o.content_type,
             "content_type": o.content_type,
-            "ModTime": o.modified_at,
-            "LastModified": o.modified_at,
-            "modified_at": o.modified_at,
+            "ModTime": mod_utc,
+            "LastModified": mod_utc,
+            "modified_at": mod_utc,
             "VersionID": o.version_id,
             "version_id": o.version_id,
             "IsLatest": o.is_latest,
@@ -82,23 +97,25 @@ pub async fn list_objects(
     if query.versions == Some(true) {
         let raw_versions = db::objects::list_object_versions(&conn, &bucket, &prefix).await?;
         for v in raw_versions {
+            let clean_key = v.key.trim_start_matches('/');
             if let Some(ref q) = query.search {
-                if !q.is_empty() && !v.key.to_lowercase().contains(&q.to_lowercase()) {
+                if !q.is_empty() && !clean_key.to_lowercase().contains(&q.to_lowercase()) {
                     continue;
                 }
             }
+            let mod_utc = format_utc_timestamp(&v.modified_at);
             versions.push(json!({
-                "Key": v.key,
-                "key": v.key,
+                "Key": clean_key,
+                "key": clean_key,
                 "Size": v.size,
                 "size": v.size,
                 "ETag": v.etag,
                 "etag": v.etag,
                 "ContentType": v.content_type,
                 "content_type": v.content_type,
-                "ModTime": v.modified_at,
-                "LastModified": v.modified_at,
-                "modified_at": v.modified_at,
+                "ModTime": mod_utc,
+                "LastModified": mod_utc,
+                "modified_at": mod_utc,
                 "VersionID": v.version_id,
                 "version_id": v.version_id,
                 "IsLatest": v.is_latest,
@@ -276,30 +293,63 @@ pub struct BulkDeletePayload {
 pub async fn bulk_delete_objects(
     State(storage): State<FileStorage>,
     Path(bucket): Path<String>,
+    headers: HeaderMap,
     Json(payload): Json<BulkDeletePayload>,
 ) -> Result<Response, AppError> {
-    let mut deleted_count = 0;
+    let replicated = is_replicated_request(&headers);
+    let mut deleted_count = 0usize;
+    let mut errors = Vec::new();
+
     for k in &payload.keys {
-        if storage.delete_object(&bucket, k, None, false).await.is_ok() {
-            deleted_count += 1;
+        match storage
+            .delete_object_with_options(&bucket, k, None, false, replicated)
+            .await
+        {
+            Ok(()) => deleted_count += 1,
+            Err(err) => {
+                tracing::warn!("Bulk delete failed for {bucket}/{k}: {err}");
+                errors.push(json!({ "key": k, "error": err.to_string() }));
+            }
         }
     }
+
+    if replicated && deleted_count > 0 {
+        storage.record_inbound_from_headers(&headers, &bucket, "admin").await;
+    }
+
+    let status_label = if errors.is_empty() {
+        "success"
+    } else if deleted_count > 0 {
+        "partial"
+    } else {
+        "error"
+    };
     if let Some(ref audit) = storage.audit {
         audit
             .log(
                 Some("admin"),
                 "s3:BulkDeleteObjects",
-                &format!("{bucket}: {} keys", payload.keys.len()),
-                "success",
+                &format!(
+                    "{bucket}: {deleted_count}/{} deleted, {} failed",
+                    payload.keys.len(),
+                    errors.len()
+                ),
+                status_label,
                 None,
                 None,
                 None,
             )
             .await;
     }
+
     Ok((
         StatusCode::OK,
-        Json(json!({ "success": true, "deleted_count": deleted_count })),
+        Json(json!({
+            "success": errors.is_empty(),
+            "deleted_count": deleted_count,
+            "failed_count": errors.len(),
+            "errors": errors,
+        })),
     )
         .into_response())
 }

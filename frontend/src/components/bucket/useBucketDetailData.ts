@@ -40,7 +40,7 @@ export function useBucketDetailData({
       try {
         const vParam = versions ? '&versions=true' : ''
         const res = await authFetch(
-          `${apiBase}/admin/buckets/${bucketName}/objects?delimiter=/&prefix=${encodeURIComponent(prefix)}${vParam}`,
+          `${apiBase}/admin/buckets/${encodeURIComponent(bucketName)}/objects?delimiter=/&prefix=${encodeURIComponent(prefix)}${vParam}`,
         )
         if (res.ok) {
           const data = await res.json()
