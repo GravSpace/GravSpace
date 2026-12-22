@@ -311,17 +311,38 @@ impl FileStorage {
         if soft_delete {
             db::objects::soft_delete_object(&conn, bucket, key, vid).await?;
             let trash_path = self.trash_path(bucket, key, vid);
-            if let Some(parent) = trash_path.parent() {
-                let _ = fs::create_dir_all(parent);
-            }
-            if src_path.exists() {
-                let _ = fs::rename(&src_path, &trash_path);
-            }
+            tokio::task::spawn_blocking(move || -> std::io::Result<()> {
+                if let Some(parent) = trash_path.parent() {
+                    fs::create_dir_all(parent)?;
+                }
+                if src_path.exists() {
+                    fs::rename(&src_path, &trash_path)?;
+                }
+                Ok(())
+            })
+            .await
+            .map_err(|e| StorageError::Io(e.to_string()))?
+            .map_err(|e| {
+                tracing::warn!("Soft-delete move failed for {bucket}/{key}: {e}");
+                StorageError::Io(e.to_string())
+            })?;
         } else {
             db::objects::hard_delete_object(&conn, bucket, key, vid).await?;
-            if src_path.exists() {
-                let _ = fs::remove_file(&src_path);
-            }
+            let is_dir_key = key.ends_with('/');
+            tokio::task::spawn_blocking(move || -> std::io::Result<()> {
+                if is_dir_key && src_path.is_dir() {
+                    let _ = fs::remove_dir(&src_path);
+                } else if src_path.is_file() || src_path.is_symlink() {
+                    fs::remove_file(&src_path)?;
+                }
+                Ok(())
+            })
+            .await
+            .map_err(|e| StorageError::Io(e.to_string()))?
+            .map_err(|e| {
+                tracing::warn!("Hard-delete file removal failed for {bucket}/{key}: {e}");
+                StorageError::Io(e.to_string())
+            })?;
         }
 
         // If key is a folder (ends with '/'), recursively delete all nested items under this prefix
@@ -400,7 +421,10 @@ impl FileStorage {
         // Enqueue Cross-Server Federation Deletion (propagate nested keys when deleting a folder)
         if !skip_federation {
             if key.ends_with('/') {
-                let _ = self.reconcile_all_enabled_shares(None).await;
+                let storage_clone = self.clone();
+                tokio::spawn(async move {
+                    let _ = storage_clone.reconcile_all_enabled_shares(None).await;
+                });
             } else {
                 let _ = self
                     .notify_federation_change(bucket, key, "DELETE", vid, None, 0)

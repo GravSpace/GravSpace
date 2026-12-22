@@ -183,17 +183,34 @@ export function useTrashData(
       desc: `${selected.length} selected objects will be permanently removed. This cannot be undone.`,
       action: async () => {
         const res = await authFetch(`${API_BASE}/admin/trash-bulk`, {
-          method: 'DELETE',
+          method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             items: selected.map((i) => ({ bucket: i.bucket, key: i.key, version_id: i.version_id })),
           }),
         })
         if (!res.ok) throw new Error(await res.text())
+        const data = await res.json().catch(() => null)
+        const deletedCount = typeof data?.deleted_count === 'number' ? data.deleted_count : selected.length
+        const failedCount = typeof data?.failed_count === 'number' ? data.failed_count : 0
+        if (failedCount > 0) {
+          const failedKeys = new Set(
+            (data?.errors || []).map((e: any) => `${e.bucket ?? ''}::${e.key ?? ''}`),
+          )
+          setItems((prev) =>
+            prev.filter((i) => !selectedIDs.has(i.id) || failedKeys.has(`${i.bucket}::${i.key}`)),
+          )
+          setSelectedIDs(new Set())
+          const firstErr = data?.errors?.[0]?.error
+          toast.error(
+            `Deleted ${deletedCount} of ${selected.length} objects (${failedCount} failed)${firstErr ? `: ${firstErr}` : ''}`,
+          )
+          return
+        }
         const ids = new Set(selected.map((i) => i.id))
         setItems((prev) => prev.filter((i) => !ids.has(i.id)))
         setSelectedIDs(new Set())
-        toast.success(`${selected.length} objects permanently deleted.`)
+        toast.success(`${deletedCount} objects permanently deleted.`)
       },
     })
   }

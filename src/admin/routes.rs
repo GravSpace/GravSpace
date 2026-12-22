@@ -150,7 +150,11 @@ pub fn admin_router(
         .route("/trash", get(trash_handlers::list_trash).delete(trash_handlers::delete_trash_object))
         .route("/trash/restore", post(trash_handlers::restore_object))
         .route("/trash/restore-bulk", post(trash_handlers::bulk_restore_objects))
-        .route("/trash-bulk", delete(trash_handlers::bulk_delete_trash_objects))
+        .route(
+            "/trash-bulk",
+            post(trash_handlers::bulk_delete_trash_objects)
+                .delete(trash_handlers::bulk_delete_trash_objects),
+        )
         .route("/trash/empty", delete(trash_handlers::empty_trash))
         .route("/search", get(analytics_handlers::global_search))
         .route("/federation/stream-ticket", post(federation_handlers::create_stream_ticket))
@@ -298,4 +302,87 @@ pub fn admin_router(
         .merge(auth_routes)
         .merge(admin_prefixed)
         .merge(ws_routes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::admin_router;
+    use crate::audit::AuditLogger;
+    use crate::auth::jwt::create_jwt;
+    use crate::cache::memory::MemoryCache;
+    use crate::config::Config;
+    use crate::db::{self, Database};
+    use crate::storage::FileStorage;
+    use axum::body::{to_bytes, Body};
+    use axum::http::{header, Request, StatusCode};
+    use std::sync::Arc;
+    use tower::ServiceExt;
+
+    #[tokio::test]
+    async fn bulk_delete_and_trash_bulk_post_routes_report_partial_errors() {
+        let tmp = std::env::temp_dir().join(format!("grav_routes_test_{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let turso = Database::open_turso(tmp.join("turso.db").to_str().unwrap()).await.unwrap();
+        let vault = Database::open_vault(tmp.join("vault.db").to_str().unwrap()).await.unwrap();
+        let fed = Database::open_federation(tmp.join("fed.db").to_str().unwrap()).await.unwrap();
+        let mut cfg = Config::load();
+        cfg.redis_url = None;
+        let cfg = Arc::new(cfg);
+        let audit = Arc::new(AuditLogger::new(tmp.join("audit.log"), turso.clone()));
+        let storage = FileStorage::new(
+            tmp.join("data"),
+            turso.clone(),
+            vault,
+            fed,
+            Arc::new(MemoryCache::default()),
+            cfg.clone(),
+            Some(audit.clone()),
+        );
+
+        let conn = turso.conn().unwrap();
+        db::buckets::create_bucket(&conn, "edge", "admin").await.unwrap();
+        storage.put_object_direct("edge", "ok.txt", b"ok".to_vec(), None).await.unwrap();
+        storage.put_object_direct("edge", "locked.txt", b"no".to_vec(), None).await.unwrap();
+        db::objects::set_object_legal_hold(&conn, "edge", "locked.txt", "", true, "audit").await.unwrap();
+
+        let token = create_jwt("admin", &cfg.jwt_secret).unwrap();
+        let app = admin_router(storage, cfg, audit);
+
+        let resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/admin/buckets/edge/objects/bulk-delete")
+                    .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(r#"{"keys":["ok.txt","locked.txt"]}"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+        let body: serde_json::Value =
+            serde_json::from_slice(&to_bytes(resp.into_body(), 1024 * 64).await.unwrap()).unwrap();
+        assert_eq!(body["success"], false);
+        assert_eq!(body["deleted_count"], 1);
+        assert_eq!(body["failed_count"], 1);
+        assert_eq!(body["errors"][0]["key"], "locked.txt");
+
+        let trash_resp = app
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/admin/trash-bulk")
+                    .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(r#"{"items":[]}"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(trash_resp.status(), StatusCode::OK);
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
 }
