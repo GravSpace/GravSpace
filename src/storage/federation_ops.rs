@@ -86,6 +86,15 @@ impl FileStorage {
                 content_hash,
             )
             .await;
+            crate::telegram::bucket_sync::notify_telegram_bucket_change(
+                self,
+                bucket,
+                key,
+                "PUT",
+                physical_size,
+                content_hash,
+            )
+            .await;
         }
     }
 

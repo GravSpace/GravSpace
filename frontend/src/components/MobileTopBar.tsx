@@ -11,6 +11,7 @@ const ROUTE_TITLES: ReadonlyArray<[string, string]> = [
   ['/admin/buckets', 'Buckets'],
   ['/admin/federation', 'Federation & Sync'],
   ['/admin/gdrive', 'Google Drive Pool'],
+  ['/admin/telegram', 'Telegram Drive'],
   ['/admin/vault', 'Vault & Secrets'],
   ['/admin/presigns', 'Presigned Links'],
   ['/admin/explorer', 'S3 API Explorer'],

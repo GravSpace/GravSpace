@@ -26,6 +26,7 @@ import { Route as AdminGdriveRouteImport } from './routes/admin/gdrive'
 import { Route as AdminPoliciesRouteImport } from './routes/admin/policies'
 import { Route as AdminPresignsRouteImport } from './routes/admin/presigns'
 import { Route as AdminSettingsRouteImport } from './routes/admin/settings'
+import { Route as AdminTelegramRouteImport } from './routes/admin/telegram'
 import { Route as AdminTrashRouteImport } from './routes/admin/trash'
 import { Route as AdminUsersRouteImport } from './routes/admin/users'
 import { Route as AdminVaultRouteImport } from './routes/admin/vault'
@@ -119,6 +120,11 @@ const AdminSettingsRoute = AdminSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminTelegramRoute = AdminTelegramRouteImport.update({
+  id: '/telegram',
+  path: '/telegram',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminTrashRoute = AdminTrashRouteImport.update({
   id: '/trash',
   path: '/trash',
@@ -172,6 +178,7 @@ export interface FileRoutesByFullPath {
   '/admin/policies': typeof AdminPoliciesRoute
   '/admin/presigns': typeof AdminPresignsRoute
   '/admin/settings': typeof AdminSettingsRoute
+  '/admin/telegram': typeof AdminTelegramRoute
   '/admin/trash': typeof AdminTrashRoute
   '/admin/users': typeof AdminUsersRoute
   '/admin/vault': typeof AdminVaultRoute
@@ -197,6 +204,7 @@ export interface FileRoutesByTo {
   '/admin/policies': typeof AdminPoliciesRoute
   '/admin/presigns': typeof AdminPresignsRoute
   '/admin/settings': typeof AdminSettingsRoute
+  '/admin/telegram': typeof AdminTelegramRoute
   '/admin/trash': typeof AdminTrashRoute
   '/admin/users': typeof AdminUsersRoute
   '/admin/vault': typeof AdminVaultRoute
@@ -224,6 +232,7 @@ export interface FileRoutesById {
   '/admin/policies': typeof AdminPoliciesRoute
   '/admin/presigns': typeof AdminPresignsRoute
   '/admin/settings': typeof AdminSettingsRoute
+  '/admin/telegram': typeof AdminTelegramRoute
   '/admin/trash': typeof AdminTrashRoute
   '/admin/users': typeof AdminUsersRoute
   '/admin/vault': typeof AdminVaultRoute
@@ -252,6 +261,7 @@ export interface FileRouteTypes {
     | '/admin/policies'
     | '/admin/presigns'
     | '/admin/settings'
+    | '/admin/telegram'
     | '/admin/trash'
     | '/admin/users'
     | '/admin/vault'
@@ -277,6 +287,7 @@ export interface FileRouteTypes {
     | '/admin/policies'
     | '/admin/presigns'
     | '/admin/settings'
+    | '/admin/telegram'
     | '/admin/trash'
     | '/admin/users'
     | '/admin/vault'
@@ -303,6 +314,7 @@ export interface FileRouteTypes {
     | '/admin/policies'
     | '/admin/presigns'
     | '/admin/settings'
+    | '/admin/telegram'
     | '/admin/trash'
     | '/admin/users'
     | '/admin/vault'
@@ -446,6 +458,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminSettingsRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/telegram': {
+      id: '/admin/telegram'
+      path: '/telegram'
+      fullPath: '/admin/telegram'
+      preLoaderRoute: typeof AdminTelegramRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/trash': {
       id: '/admin/trash'
       path: '/trash'
@@ -508,6 +527,7 @@ interface AdminRouteChildren {
   AdminPoliciesRoute: typeof AdminPoliciesRoute
   AdminPresignsRoute: typeof AdminPresignsRoute
   AdminSettingsRoute: typeof AdminSettingsRoute
+  AdminTelegramRoute: typeof AdminTelegramRoute
   AdminTrashRoute: typeof AdminTrashRoute
   AdminUsersRoute: typeof AdminUsersRoute
   AdminVaultRoute: typeof AdminVaultRoute
@@ -526,6 +546,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminPoliciesRoute: AdminPoliciesRoute,
   AdminPresignsRoute: AdminPresignsRoute,
   AdminSettingsRoute: AdminSettingsRoute,
+  AdminTelegramRoute: AdminTelegramRoute,
   AdminTrashRoute: AdminTrashRoute,
   AdminUsersRoute: AdminUsersRoute,
   AdminVaultRoute: AdminVaultRoute,

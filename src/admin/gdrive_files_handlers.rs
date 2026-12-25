@@ -1,7 +1,7 @@
 use crate::db::gdrive_accounts::{get_settings, list_accounts, set_last_routed_account};
 use crate::db::gdrive_files::{
     delete_file_record, delete_folder_tree_records, get_file, list_files,
-    list_folders_by_virtual_path, upsert_file, UpsertGDriveFile,
+    list_folders_by_virtual_path, set_file_encryption, upsert_file, UpsertGDriveFile,
 };
 use crate::error::AppError;
 use crate::gdrive::client::{
@@ -239,8 +239,14 @@ pub async fn upload_drive_file(
         resolve_nested_folder_path(Some(&conn), &http, &token, picked.id, &root_id, clean_subdir).await?
     };
 
+    let (upload_data, upload_mime, enc_meta) = if settings.encryption_enabled {
+        let (ct, meta) = crate::gdrive::file_crypto::encrypt_bytes_for_gdrive(&storage.gdrive_keys, &data).await?;
+        (ct, "application/octet-stream".to_string(), Some(meta))
+    } else {
+        (data, effective_mime.clone(), None)
+    };
     let uploaded =
-        upload_bytes_to_folder(&http, &token, &parent_id, &clean_name, &effective_mime, data).await?;
+        upload_bytes_to_folder(&http, &token, &parent_id, &clean_name, &upload_mime, upload_data).await?;
     let _ = set_last_routed_account(&conn, picked.id).await;
 
     let vpath = if clean_subdir.is_empty() {
@@ -256,7 +262,7 @@ pub async fn upload_drive_file(
             parent_drive_id: &parent_id,
             virtual_path: &vpath,
             name: &uploaded.name,
-            mime_type: &uploaded.mime_type,
+            mime_type: &effective_mime,
             is_folder: false,
             size_bytes: uploaded.size_bytes,
             md5_checksum: &uploaded.md5_checksum,
@@ -265,6 +271,18 @@ pub async fn upload_drive_file(
         },
     )
     .await?;
+    if let Some(em) = enc_meta {
+        set_file_encryption(
+            &conn,
+            picked.id,
+            &uploaded.id,
+            &em.file_uid,
+            &em.wrapped_dek,
+            em.key_version,
+            em.plain_size_bytes,
+        )
+        .await?;
+    }
 
     let _ = refresh_account_quota_and_root(
         &conn,
@@ -307,6 +325,34 @@ pub async fn download_drive_file(
     let resp = download_file(&http, &token, &file.drive_file_id).await?;
 
     let safe_name = file.name.replace('"', "_");
+    if file.is_encrypted {
+        storage.gdrive_keys.kek_for_version(file.key_version).await?;
+        let ct = resp
+            .bytes()
+            .await
+            .map_err(|e| AppError::Internal(format!("Failed reading encrypted gDrive download: {e}")))?;
+        let pt = crate::gdrive::file_crypto::decrypt_bytes_for_gdrive(
+            &storage.gdrive_keys,
+            &file.file_uid,
+            &file.wrapped_dek,
+            file.key_version,
+            &ct,
+        )
+        .await?;
+        return Ok((
+            StatusCode::OK,
+            [
+                (header::CONTENT_TYPE, file.mime_type),
+                (
+                    header::CONTENT_DISPOSITION,
+                    format!("attachment; filename=\"{safe_name}\""),
+                ),
+            ],
+            Body::from(pt),
+        )
+            .into_response());
+    }
+
     let stream = resp.bytes_stream();
     Ok((
         StatusCode::OK,

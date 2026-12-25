@@ -15,6 +15,7 @@ import {
   type InboundBadgeItem,
   type InboundFederationBinding,
 } from './federationBadgeTypes'
+import { BADGE_TOOLTIP_PANEL, TONAL_CHIP } from './bucketBadgeStyles'
 
 function InboundBadgeTooltipRows({
   items,
@@ -93,25 +94,17 @@ export function InboundBucketBadge({
           <Badge
             variant="outline"
             onClick={(e) => e.stopPropagation()}
-            className={`text-[10px] h-4.5 py-0 px-2 rounded-full font-medium shrink-0 gap-1 flex items-center cursor-default outline-none select-none transition-colors ${
-              hasTwoWay
-                ? 'border-[#4FB8B2]/35 text-[#173A40] dark:text-[#4FB8B2] bg-[#4FB8B2]/10 hover:bg-[#4FB8B2]/15'
-                : 'border-emerald-500/30 text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/15'
-            }`}
+            className={hasTwoWay ? TONAL_CHIP.syncTwoWay : TONAL_CHIP.gdrive}
           >
             {hasTwoWay ? (
-              <ArrowSwapHorizontal size={11} variant="Linear" color="currentColor" className="shrink-0" />
+              <ArrowSwapHorizontal size={12} variant="Linear" color="currentColor" className="shrink-0" />
             ) : (
               <ArrowDown className="w-3 h-3 shrink-0" />
             )}
             <span>{label}</span>
           </Badge>
         </TooltipTrigger>
-        <TooltipContent
-          side="top"
-          sideOffset={6}
-          className="p-3 bg-zinc-950/95 border border-border/80 text-foreground shadow-2xl rounded-xl min-w-[270px] max-w-sm space-y-2 select-none"
-        >
+        <TooltipContent side="top" sideOffset={6} className={BADGE_TOOLTIP_PANEL}>
           <div className="flex items-center justify-between border-b border-border/40 pb-2">
             <div className="flex items-center gap-1.5 font-semibold text-[11px] text-foreground">
               <span className={`w-1.5 h-1.5 rounded-full ${hasTwoWay ? 'bg-[#4FB8B2]' : 'bg-emerald-400'}`} />
@@ -162,11 +155,7 @@ export function InboundHeaderBadge({
         <TooltipTrigger asChild>
           <Badge
             variant="outline"
-            className={`text-[10px] h-5 py-0 px-2.5 rounded-full font-medium gap-1.5 flex items-center cursor-default shrink-0 outline-none select-none transition-colors ${
-              hasTwoWay
-                ? 'border-[#4FB8B2]/35 text-[#173A40] dark:text-[#4FB8B2] bg-[#4FB8B2]/10 hover:bg-[#4FB8B2]/15'
-                : 'border-emerald-500/30 text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/15'
-            }`}
+            className={hasTwoWay ? TONAL_CHIP.syncTwoWay : TONAL_CHIP.gdrive}
           >
             {hasTwoWay ? (
               <ArrowSwapHorizontal size={12} variant="Linear" color="currentColor" className="shrink-0" />
@@ -176,11 +165,7 @@ export function InboundHeaderBadge({
             <span>{label}</span>
           </Badge>
         </TooltipTrigger>
-        <TooltipContent
-          side="bottom"
-          sideOffset={6}
-          className="p-3 bg-zinc-950/95 border border-border/80 text-foreground shadow-2xl rounded-xl min-w-[270px] max-w-sm space-y-2 select-none"
-        >
+        <TooltipContent side="bottom" sideOffset={6} className={BADGE_TOOLTIP_PANEL}>
           <div className="font-semibold text-emerald-400 text-xs">
             {hasTwoWay ? 'Two-Way Federation Target' : 'Inbound Replication Target'}
           </div>
@@ -216,11 +201,7 @@ export function InboundFolderBadge({
           <Badge
             variant="outline"
             onClick={(e) => e.stopPropagation()}
-            className={`text-[10px] h-5 px-2 py-0 gap-1.5 font-medium cursor-default shrink-0 outline-none select-none rounded-full transition-colors ${
-              isTwoWay
-                ? 'bg-[#4FB8B2]/10 text-[#173A40] dark:text-[#4FB8B2] border-[#4FB8B2]/35 hover:bg-[#4FB8B2]/15'
-                : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/15'
-            }`}
+            className={isTwoWay ? TONAL_CHIP.syncTwoWay : TONAL_CHIP.gdrive}
           >
             {isTwoWay ? (
               <ArrowSwapHorizontal size={12} variant="Linear" color="currentColor" className="shrink-0" />
@@ -230,11 +211,7 @@ export function InboundFolderBadge({
             <span>{isTwoWay ? `2-Way: ${match.sourceLabel}` : `Inbound: ${match.sourceLabel}`}</span>
           </Badge>
         </TooltipTrigger>
-        <TooltipContent
-          side="top"
-          sideOffset={6}
-          className="p-3 bg-zinc-950/95 border border-border/80 text-foreground shadow-2xl rounded-xl min-w-[270px] max-w-sm space-y-2 select-none"
-        >
+        <TooltipContent side="top" sideOffset={6} className={BADGE_TOOLTIP_PANEL}>
           <div className="flex items-center justify-between gap-3 border-b border-border/40 pb-2">
             <div className="flex items-center gap-1.5 font-semibold text-[11px] text-foreground">
               <span className={`w-1.5 h-1.5 rounded-full ${isTwoWay ? 'bg-[#4FB8B2]' : 'bg-emerald-400'}`} />

@@ -14,6 +14,9 @@ pub struct FileStorage {
     pub vault_db: Database,
     pub federation_db: Database,
     pub gdrive_db: Option<Database>,
+    pub gdrive_keys: crate::gdrive::key_manager::GDriveKeyRing,
+    pub telegram_db: Option<Database>,
+    pub telegram_keys: crate::telegram::key_manager::TelegramKeyRing,
     pub cache: SharedCache,
     pub config: Arc<Config>,
     pub audit: Option<SharedAuditLogger>,
@@ -39,6 +42,9 @@ impl FileStorage {
             vault_db,
             federation_db,
             gdrive_db: None,
+            gdrive_keys: crate::gdrive::key_manager::GDriveKeyRing::new(),
+            telegram_db: None,
+            telegram_keys: crate::telegram::key_manager::TelegramKeyRing::new(),
             cache,
             config,
             audit,
@@ -67,6 +73,18 @@ impl FileStorage {
 
     pub fn with_gdrive_db(mut self, gdrive_db: Database) -> Self {
         self.gdrive_db = Some(gdrive_db);
+        self
+    }
+
+    pub fn telegram_conn(&self) -> Result<Connection, AppError> {
+        self.telegram_db
+            .as_ref()
+            .ok_or_else(|| AppError::Internal("Telegram Drive database not initialized".to_string()))?
+            .conn()
+    }
+
+    pub fn with_telegram_db(mut self, telegram_db: Database) -> Self {
+        self.telegram_db = Some(telegram_db);
         self
     }
 

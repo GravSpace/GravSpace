@@ -434,6 +434,10 @@ impl FileStorage {
                 self, bucket, key, "DELETE", 0, None,
             )
             .await;
+            crate::telegram::bucket_sync::notify_telegram_bucket_change(
+                self, bucket, key, "DELETE", 0, None,
+            )
+            .await;
         }
 
         Ok(())

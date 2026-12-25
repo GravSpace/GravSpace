@@ -3,7 +3,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/hooks/useAuth'
 import { useFederationStream } from '@/hooks/useFederationStream'
-import { Network, Plus, RefreshCw, Server, UploadCloud } from 'lucide-react'
+import { Network, Plus, RefreshCw, Send, Server, UploadCloud } from 'lucide-react'
 import { ConfirmActionDialog } from '@/components/federation/ConfirmActionDialog'
 import { ConnectPeerDialog } from '@/components/federation/ConnectPeerDialog'
 import { CreateShareDialog } from '@/components/federation/CreateShareDialog'
@@ -16,6 +16,7 @@ import { PeersTable } from '@/components/federation/PeersTable'
 import { QueueTable } from '@/components/federation/QueueTable'
 import { ShareFormDialog } from '@/components/federation/ShareFormDialog'
 import { SharesTable } from '@/components/federation/SharesTable'
+import { TelegramFederationSection } from '@/components/federation/TelegramFederationSection'
 import { useFederationData } from '@/components/federation/useFederationData'
 import type { EditingShareTarget, RemoteServer } from '@/components/federation/federationTypes'
 
@@ -29,7 +30,7 @@ export const Route = createFileRoute('/admin/federation')({
 function FederationPage() {
   const { authFetch } = useAuth()
   const [activeTab, setActiveTab] = useState<'shares' | 'peers' | 'queue'>('shares')
-  const [queueSource, setQueueSource] = useState<'peer' | 'gdrive'>('peer')
+  const [queueSource, setQueueSource] = useState<'peer' | 'gdrive' | 'telegram'>('peer')
   const [searchQuery, setSearchQuery] = useState('')
   const [openConnectPeer, setOpenConnectPeer] = useState(false)
   const [editingPeer, setEditingPeer] = useState<RemoteServer | null>(null)
@@ -145,22 +146,30 @@ function FederationPage() {
         />
 
         {activeTab === 'shares' && (
-          <SharesTable
-            shares={shares}
-            gdriveShares={gdriveShares}
-            gdriveRootFolder={gdriveRootFolder}
-            searchQuery={searchQuery}
-            reconcilingId={reconcilingId}
-            onReconcile={handleReconcile}
-            onEdit={(s) => setEditingShare({ kind: 'peer', share: s })}
-            onToggle={handleToggleShare}
-            onDelete={(id, name) => setPendingDelete({ kind: 'share', id, name })}
-            onReconcileGDrive={handleReconcileGDrive}
-            onEditGDrive={(s) => setEditingShare({ kind: 'gdrive', share: s })}
-            onToggleGDrive={handleToggleGDriveShare}
-            onDeleteGDrive={(id, name) => setPendingDelete({ kind: 'gdrive_share', id, name })}
-            onCreateNew={() => setOpenCreateShare(true)}
-          />
+          <div className="space-y-4">
+            <SharesTable
+              shares={shares}
+              gdriveShares={gdriveShares}
+              gdriveRootFolder={gdriveRootFolder}
+              searchQuery={searchQuery}
+              reconcilingId={reconcilingId}
+              onReconcile={handleReconcile}
+              onEdit={(s) => setEditingShare({ kind: 'peer', share: s })}
+              onToggle={handleToggleShare}
+              onDelete={(id, name) => setPendingDelete({ kind: 'share', id, name })}
+              onReconcileGDrive={handleReconcileGDrive}
+              onEditGDrive={(s) => setEditingShare({ kind: 'gdrive', share: s })}
+              onToggleGDrive={handleToggleGDriveShare}
+              onDeleteGDrive={(id, name) => setPendingDelete({ kind: 'gdrive_share', id, name })}
+              onCreateNew={() => setOpenCreateShare(true)}
+            />
+            <TelegramFederationSection
+              apiBase={API_BASE}
+              authFetch={authFetch}
+              localBuckets={localBuckets}
+              mode="shares"
+            />
+          </div>
         )}
 
         {activeTab === 'peers' && (
@@ -203,6 +212,18 @@ function FederationPage() {
                 <UploadCloud className="w-3 h-3 text-emerald-500" />
                 <span>gDrive Pool ({gdriveQueueMeta.counts.all})</span>
               </button>
+              <button
+                type="button"
+                onClick={() => setQueueSource('telegram')}
+                className={`h-6.5 px-2.5 rounded-md font-medium transition-colors inline-flex items-center gap-1.5 cursor-pointer ${
+                  queueSource === 'telegram'
+                    ? 'bg-background text-foreground font-semibold shadow-2xs border border-border/60'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                <Send className="w-3 h-3 text-[#4FB8B2]" />
+                <span>Telegram Drive</span>
+              </button>
             </div>
 
             {queueSource === 'peer' ? (
@@ -221,7 +242,7 @@ function FederationPage() {
                 onRetryAll={() => handleRetryQueue('peer')}
                 onClearCompleted={() => handleClearCompleted('peer')}
               />
-            ) : (
+            ) : queueSource === 'gdrive' ? (
               <GDriveQueueTable
                 queue={gdriveQueue}
                 rootFolderName={gdriveRootFolder}
@@ -237,6 +258,13 @@ function FederationPage() {
                 onLimitChange={(nextLimit) => { setGDriveQueueLimit(nextLimit); setGDriveQueuePage(1) }}
                 onRetryAll={() => handleRetryQueue('gdrive')}
                 onClearCompleted={() => handleClearCompleted('gdrive')}
+              />
+            ) : (
+              <TelegramFederationSection
+                apiBase={API_BASE}
+                authFetch={authFetch}
+                localBuckets={localBuckets}
+                mode="queue"
               />
             )}
           </div>

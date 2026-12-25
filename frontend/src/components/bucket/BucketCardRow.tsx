@@ -18,6 +18,7 @@ import {
   DropdownMenuTrigger,
 } from '../ui/dropdown-menu'
 import { BucketFederationBadge } from './FederationBadge'
+import { TONAL_CHIP } from './bucketBadgeStyles'
 import type { CrossServerShare } from '../federation/federationTypes'
 import type { GDriveBucketShare } from '../gdrive/gdriveTypes'
 import type { InboundFederationBinding } from './federationBadgeTypes'
@@ -60,43 +61,30 @@ export function BucketCardRow({
 
   return (
     <div
-      className="group rounded-xl border border-border bg-card shadow-2xs hover:border-primary/40 transition-colors cursor-pointer"
+      className="group rounded-2xl border border-border/80 bg-card hover:bg-accent/35 hover:border-[#4FB8B2]/45 transition-all cursor-pointer"
       onClick={() => onOpen(bucket)}
     >
-      <div className="flex items-center justify-between px-4 sm:px-5 py-3.5">
+      <div className="flex items-center justify-between gap-3 px-4 sm:px-5 py-4">
         <div className="flex items-center gap-3.5 min-w-0 flex-1">
-          <div className="h-10 w-10 rounded-lg bg-muted/60 border border-border flex items-center justify-center shrink-0 group-hover:border-primary/40 transition-colors">
-            <Database className="w-4.5 h-4.5 text-[#4FB8B2]" />
+          <div className="h-11 w-11 rounded-2xl bg-[#4FB8B2]/12 text-[#17595d] dark:bg-[#4FB8B2]/16 dark:text-[#60d7cf] flex items-center justify-center shrink-0 transition-colors group-hover:bg-[#4FB8B2]/18">
+            <Database className="w-5 h-5" />
           </div>
-          <div className="flex flex-col min-w-0">
-            <div className="flex items-center flex-wrap gap-2">
-              <span className="font-semibold text-sm truncate tracking-tight" title={bucket}>
+          <div className="flex flex-col min-w-0 gap-1">
+            <div className="flex items-center flex-wrap gap-1.5">
+              <span className="font-semibold text-[14.5px] leading-tight truncate tracking-tight text-foreground" title={bucket}>
                 {bucket}
               </span>
-              <Badge
-                variant={isPublicBucket ? 'default' : 'outline'}
-                className={`text-[10px] h-4.5 py-0 px-1.5 font-medium shrink-0 ${
-                  isPublicBucket
-                    ? 'bg-emerald-600 hover:bg-emerald-600 text-white'
-                    : 'border-border text-muted-foreground'
-                }`}
-              >
+              <Badge variant="outline" className={isPublicBucket ? TONAL_CHIP.public : TONAL_CHIP.private}>
                 {isPublicBucket ? 'Public' : 'Private'}
               </Badge>
               {info?.VersioningEnabled && (
-                <Badge
-                  variant="outline"
-                  className="text-[10px] h-4.5 py-0 px-1.5 font-medium border-[#4FB8B2]/40 text-[#4FB8B2] shrink-0"
-                >
+                <Badge variant="outline" className={TONAL_CHIP.versioned}>
                   Versioned
                 </Badge>
               )}
               {info?.ObjectLockEnabled && (
-                <Badge
-                  variant="outline"
-                  className="text-[10px] h-4.5 py-0 px-1.5 font-medium border-amber-500/40 text-amber-500 shrink-0"
-                >
-                  <Lock className="w-2.5 h-2.5 mr-0.5" /> Locked
+                <Badge variant="outline" className={TONAL_CHIP.locked}>
+                  <Lock className="w-3 h-3" /> Locked
                 </Badge>
               )}
               <BucketFederationBadge
@@ -107,25 +95,26 @@ export function BucketCardRow({
                 onDismissInbound={onDismissInbound}
               />
             </div>
-            <div className="flex items-center gap-3 mt-0.5">
-              <span className="text-[11px] text-muted-foreground">Standard Storage</span>
+            <div className="flex items-center flex-wrap gap-2 text-xs text-muted-foreground">
+              <span>Standard Storage</span>
               {info?.CurrentSize !== undefined && (
-                <span className="text-[11px] text-muted-foreground font-mono tabular-nums">
-                  {formatBytes(info.CurrentSize)}
-                </span>
+                <>
+                  <span aria-hidden="true" className="opacity-40">·</span>
+                  <span className="font-mono tabular-nums">{formatBytes(info.CurrentSize)}</span>
+                </>
               )}
             </div>
             {!!(info?.QuotaBytes && info.QuotaBytes > 0) && (
-              <div className="mt-1.5 flex items-center gap-2">
-                <div className="w-24 h-1 bg-muted rounded-full overflow-hidden">
+              <div className="mt-1 flex items-center gap-2.5">
+                <div className="w-28 h-1.5 bg-muted rounded-full overflow-hidden">
                   <div
-                    className={`h-full transition-[width] ${
-                      quotaPct >= 90 ? 'bg-rose-500' : quotaPct >= 75 ? 'bg-amber-500' : 'bg-emerald-500'
+                    className={`h-full rounded-full transition-[width] ${
+                      quotaPct >= 90 ? 'bg-rose-500' : quotaPct >= 75 ? 'bg-amber-500' : 'bg-[#4FB8B2]'
                     }`}
                     style={{ width: `${quotaPct}%` }}
                   />
                 </div>
-                <span className="text-[10px] text-muted-foreground font-mono tabular-nums">
+                <span className="text-[11px] text-muted-foreground font-mono tabular-nums">
                   {quotaPct}% of {formatBytes(info.QuotaBytes)}
                 </span>
               </div>
@@ -140,7 +129,7 @@ export function BucketCardRow({
                 variant="ghost"
                 size="icon"
                 aria-label={`Actions for bucket ${bucket}`}
-                className="h-8 w-8 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
+                className="h-9 w-9 rounded-full sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
               >
                 <MoreHorizontal className="w-4 h-4" />
               </Button>

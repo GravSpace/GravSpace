@@ -255,19 +255,62 @@ pub async fn claim_pending_tasks(
         .map_err(|e| DbError::Query(e.to_string()))?;
 
     let mut list = Vec::new();
+    let mut candidates = Vec::new();
     while let Some(row) = rows.next().await.map_err(|e| DbError::Query(e.to_string()))? {
-        list.push(map_queue_row(&row)?);
+        candidates.push(map_queue_row(&row)?);
     }
 
-    for item in &list {
-        conn.execute(
-            "UPDATE gdrive_sync_queue SET status = 'syncing', updated_at = datetime('now') WHERE id = ?1",
-            params![item.id],
-        )
-        .await
-        .map_err(|e| DbError::Query(e.to_string()))?;
+    for item in candidates {
+        let changed = conn
+            .execute(
+                "UPDATE gdrive_sync_queue SET status = 'syncing', updated_at = datetime('now')
+                 WHERE id = ?1 AND status = 'pending'",
+                params![item.id],
+            )
+            .await
+            .map_err(|e| DbError::Query(e.to_string()))?;
+        if changed > 0 {
+            list.push(item);
+        }
     }
     Ok(list)
+}
+
+/// Resets tasks stuck in `syncing` past `stale_minutes` (no heartbeat) back to `pending`.
+pub async fn recover_stale_syncing_tasks(
+    conn: &Connection,
+    stale_minutes: i64,
+) -> Result<u64, AppError> {
+    let mins = stale_minutes.max(1);
+    let sql = format!(
+        "UPDATE gdrive_sync_queue
+         SET status = 'pending', next_retry_at = datetime('now'),
+             last_error = COALESCE(last_error, 'Recovered stale syncing task'),
+             updated_at = datetime('now')
+         WHERE status = 'syncing'
+           AND datetime(updated_at) <= datetime('now', '-{mins} minutes')"
+    );
+    let changed = conn
+        .execute(&sql, ())
+        .await
+        .map_err(|e| DbError::Query(e.to_string()))?;
+    Ok(changed)
+}
+
+pub async fn mark_task_syncing_heartbeat(
+    conn: &Connection,
+    task_id: i64,
+    account_id: Option<i64>,
+) -> Result<(), AppError> {
+    conn.execute(
+        "UPDATE gdrive_sync_queue
+         SET target_account_id = COALESCE(?1, target_account_id), updated_at = datetime('now')
+         WHERE id = ?2",
+        params![account_id, task_id],
+    )
+    .await
+    .map_err(|e| DbError::Query(e.to_string()))?;
+    Ok(())
 }
 
 pub async fn mark_task_completed(
@@ -294,7 +337,7 @@ pub async fn mark_task_failed(
     attempts: i64,
     max_attempts: i64,
     error_msg: &str,
-) -> Result<(), AppError> {
+) -> Result<&'static str, AppError> {
     let next_attempts = attempts + 1;
     let final_fail = next_attempts >= max_attempts;
     let status = if final_fail { "failed" } else { "pending" };
@@ -309,7 +352,7 @@ pub async fn mark_task_failed(
     conn.execute(&sql, params![status, next_attempts, error_msg, task_id])
         .await
         .map_err(|e| DbError::Query(e.to_string()))?;
-    Ok(())
+    Ok(status)
 }
 
 pub async fn list_queue(conn: &Connection, limit: i64) -> Result<Vec<GDriveQueueRow>, AppError> {

@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs'
-import { FolderSync, HardDrive, Layers, Plus, RefreshCw, Settings2 } from 'lucide-react'
+import { FolderSync, HardDrive, KeyRound, Layers, Plus, RefreshCw, Settings2 } from 'lucide-react'
 import { Button } from '../../components/ui/button'
 import { useAuth } from '../../hooks/useAuth'
 import { useGDriveData } from '../../components/gdrive/useGDriveData'
+import { useGDriveKeys } from '../../components/gdrive/useGDriveKeys'
 import { useGDriveRestoreJobs } from '../../components/gdrive/useGDriveRestoreJobs'
+import { CloudKeyManagerPanel } from '../../components/security/CloudKeyManagerPanel'
 import { QuotaOverviewBanner } from '../../components/gdrive/QuotaOverviewBanner'
 import { RoutingStrategyBar } from '../../components/gdrive/RoutingStrategyBar'
 import { QuotaTrackerGrid } from '../../components/gdrive/QuotaTrackerGrid'
@@ -28,7 +30,7 @@ export const Route = createFileRoute('/admin/gdrive')({
 
 function GDrivePage() {
   const { authFetch } = useAuth()
-  const [activeTab, setActiveTab] = useState<'overview' | 'files' | 'shares'>('overview')
+  const [activeTab, setActiveTab] = useState<'overview' | 'files' | 'shares' | 'keys'>('overview')
   const [connectModal, setConnectModal] = useState<{
     open: boolean
     tab: 'oauth' | 'manual'
@@ -40,6 +42,13 @@ function GDrivePage() {
   const [logsModal, setLogsModal] = useState<{ open: boolean; jobId: number | null }>({ open: false, jobId: null })
 
   const gdrive = useGDriveData({ apiBase: API_BASE, authFetch })
+  const keys = useGDriveKeys({
+    apiBase: API_BASE,
+    authFetch,
+    onUpdated: () => {
+      void gdrive.refreshAll()
+    },
+  })
   const restore = useGDriveRestoreJobs({
     apiBase: API_BASE,
     authFetch,
@@ -110,6 +119,9 @@ function GDrivePage() {
               <TabsTab value="shares" className="gap-1.5 text-xs">
                 <FolderSync className="w-3.5 h-3.5" /> Bucket Shares ({gdrive.shares.length})
               </TabsTab>
+              <TabsTab value="keys" className="gap-1.5 text-xs">
+                <KeyRound className="w-3.5 h-3.5" /> Encryption Key
+              </TabsTab>
             </TabsList>
 
             <TabsPanel value="overview">
@@ -173,6 +185,23 @@ function GDrivePage() {
                 onDeleteShare={gdrive.deleteShare}
                 onRetryQueue={gdrive.retryQueue}
                 onClearCompleted={gdrive.clearCompletedQueue}
+              />
+            </TabsPanel>
+
+            <TabsPanel value="keys">
+              <CloudKeyManagerPanel
+                providerLabel="Google Drive"
+                details={keys.details}
+                busy={keys.busy}
+                showEncryptionToggle
+                onSetup={keys.setupKey}
+                onUnlock={keys.unlockKey}
+                onLock={keys.lockKey}
+                onVerify={keys.verifyKey}
+                onRotate={keys.rotateKey}
+                onReset={keys.resetKey}
+                onUpdateMode={keys.updateMode}
+                onToggleEncryption={keys.toggleEncryption}
               />
             </TabsPanel>
           </Tabs>

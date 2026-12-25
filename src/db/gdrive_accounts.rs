@@ -12,6 +12,9 @@ pub struct GDriveSettings {
     pub has_client_secret: bool,
     pub last_routed_account_id: Option<i64>,
     pub oauth_configured: bool,
+    pub encryption_enabled: bool,
+    pub key_storage_mode: String,
+    pub idle_lock_minutes: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -60,7 +63,8 @@ pub struct UpsertGDriveAccount<'a> {
 pub async fn get_settings(conn: &Connection, cfg: &Config) -> Result<GDriveSettings, AppError> {
     let mut rows = conn
         .query(
-            "SELECT routing_strategy, root_folder_name, client_id, client_secret_enc, last_routed_account_id
+            "SELECT routing_strategy, root_folder_name, client_id, client_secret_enc, last_routed_account_id,
+                    encryption_enabled, key_storage_mode, idle_lock_minutes
              FROM gdrive_settings WHERE id = 1",
             (),
         )
@@ -68,15 +72,36 @@ pub async fn get_settings(conn: &Connection, cfg: &Config) -> Result<GDriveSetti
         .map_err(|e| DbError::Query(e.to_string()))?;
 
     let row = rows.next().await.map_err(|e| DbError::Query(e.to_string()))?;
-    let (routing_strategy, root_folder_name, db_cid, db_csec, last_routed) = match row {
+    let (
+        routing_strategy,
+        root_folder_name,
+        db_cid,
+        db_csec,
+        last_routed,
+        encryption_enabled,
+        key_storage_mode,
+        idle_lock_minutes,
+    ) = match row {
         Some(r) => (
             r.get::<String>(0).unwrap_or_else(|_| "most_available".to_string()),
             r.get::<String>(1).unwrap_or_else(|_| "gDrive".to_string()),
             r.get::<String>(2).unwrap_or_default(),
             r.get::<String>(3).unwrap_or_default(),
             r.get::<Option<i64>>(4).ok().flatten(),
+            r.get::<bool>(5).unwrap_or(false),
+            r.get::<String>(6).unwrap_or_else(|_| "stored".to_string()),
+            r.get::<i64>(7).unwrap_or(0),
         ),
-        None => ("most_available".to_string(), "gDrive".to_string(), String::new(), String::new(), None),
+        None => (
+            "most_available".to_string(),
+            "gDrive".to_string(),
+            String::new(),
+            String::new(),
+            None,
+            false,
+            "stored".to_string(),
+            0,
+        ),
     };
 
     let effective_cid = if !db_cid.trim().is_empty() {
@@ -93,6 +118,9 @@ pub async fn get_settings(conn: &Connection, cfg: &Config) -> Result<GDriveSetti
         client_id: effective_cid,
         has_client_secret: has_csec,
         last_routed_account_id: last_routed,
+        encryption_enabled,
+        key_storage_mode,
+        idle_lock_minutes,
     })
 }
 
@@ -168,6 +196,40 @@ pub async fn update_settings(
         }
     }
 
+    Ok(())
+}
+
+pub async fn update_encryption_settings(
+    conn: &Connection,
+    encryption_enabled: Option<bool>,
+    key_storage_mode: Option<&str>,
+    idle_lock_minutes: Option<i64>,
+) -> Result<(), AppError> {
+    if let Some(enabled) = encryption_enabled {
+        conn.execute(
+            "UPDATE gdrive_settings SET encryption_enabled = ?1, updated_at = datetime('now') WHERE id = 1",
+            params![enabled],
+        )
+        .await
+        .map_err(|e| DbError::Query(e.to_string()))?;
+    }
+    if let Some(mode) = key_storage_mode {
+        let norm = if mode == "memory_only" { "memory_only" } else { "stored" };
+        conn.execute(
+            "UPDATE gdrive_settings SET key_storage_mode = ?1, updated_at = datetime('now') WHERE id = 1",
+            params![norm],
+        )
+        .await
+        .map_err(|e| DbError::Query(e.to_string()))?;
+    }
+    if let Some(mins) = idle_lock_minutes {
+        conn.execute(
+            "UPDATE gdrive_settings SET idle_lock_minutes = ?1, updated_at = datetime('now') WHERE id = 1",
+            params![mins.max(0)],
+        )
+        .await
+        .map_err(|e| DbError::Query(e.to_string()))?;
+    }
     Ok(())
 }
 

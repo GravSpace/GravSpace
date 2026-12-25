@@ -179,9 +179,21 @@ export function useAuth() {
       })
 
       if (res.status === 401) {
-        logout()
-        navigate({ to: '/login' })
-        throw new Error('Session expired')
+        let isSessionAuthError = true
+        try {
+          const errorData = await res.clone().json()
+          const msg = String(errorData?.error || errorData?.message || '')
+          if (msg && msg !== 'Invalid token' && msg !== 'Invalid credentials') {
+            isSessionAuthError = false
+          }
+        } catch {
+          // Empty or non-JSON 401: treat as expired session
+        }
+        if (isSessionAuthError) {
+          logout()
+          navigate({ to: '/login' })
+          throw new Error('Session expired')
+        }
       }
 
       if (res.status === 403) {

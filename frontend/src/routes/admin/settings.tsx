@@ -76,11 +76,11 @@ function SettingsPage() {
 
       <main className="flex-1 overflow-auto p-3.5 sm:p-6 max-w-3xl w-full">
         <Tabs defaultValue="general">
-          <TabsList className="mb-6 w-full sm:w-auto overflow-x-auto justify-start">
-            <TabsTrigger value="general">General</TabsTrigger>
-            <TabsTrigger value="storage">Storage</TabsTrigger>
-            <TabsTrigger value="security">Security</TabsTrigger>
-            <TabsTrigger value="integrations">Integrations</TabsTrigger>
+          <TabsList className="mb-6 w-full sm:w-auto max-w-full overflow-x-auto overflow-y-hidden scrollbar-none justify-start h-10 rounded-full p-1 bg-muted/70">
+            <TabsTrigger value="general" className="rounded-full px-4 text-xs sm:text-sm">General</TabsTrigger>
+            <TabsTrigger value="storage" className="rounded-full px-4 text-xs sm:text-sm">Storage</TabsTrigger>
+            <TabsTrigger value="security" className="rounded-full px-4 text-xs sm:text-sm">Security</TabsTrigger>
+            <TabsTrigger value="integrations" className="rounded-full px-4 text-xs sm:text-sm">Integrations</TabsTrigger>
           </TabsList>
 
           <TabsContent value="general" className="space-y-6">

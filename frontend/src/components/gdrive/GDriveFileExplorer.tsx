@@ -1,4 +1,4 @@
-import { Database, Download, ExternalLink, File, Folder, Trash2 } from 'lucide-react'
+import { Database, Download, ExternalLink, File, Folder, Lock, Trash2 } from 'lucide-react'
 import { Button } from '../ui/button'
 import { GDriveExplorerToolbar } from './GDriveExplorerToolbar'
 import { groupDriveExplorerRows } from './groupDriveRows'
@@ -113,6 +113,12 @@ export function GDriveFileExplorer({
                         <span className="truncate font-medium" title={item.virtual_path}>
                           {search.trim() ? item.virtual_path : item.name}
                         </span>
+                        {item.is_encrypted && (
+                          <span className="inline-flex h-5 shrink-0 items-center gap-1 rounded-full bg-[#4FB8B2]/14 px-2 text-[10.5px] font-medium text-[#17595d] dark:bg-[#4FB8B2]/18 dark:text-[#7ee0da]">
+                            <Lock className="w-2.5 h-2.5" />
+                            Encrypted
+                          </span>
+                        )}
                       </div>
                     )}
                   </td>
@@ -123,7 +129,9 @@ export function GDriveFileExplorer({
                     {accountLabel}
                   </td>
                   <td className="py-2.5 px-3.5 text-right font-mono tabular-nums text-muted-foreground">
-                    {item.is_folder ? '—' : formatBytes(item.size_bytes)}
+                    {item.is_folder
+                      ? '—'
+                      : formatBytes(item.is_encrypted && item.plain_size_bytes ? item.plain_size_bytes : item.size_bytes)}
                   </td>
                   <td className="py-2.5 px-3.5 text-muted-foreground hidden sm:table-cell tabular-nums">
                     {item.modified_time ? item.modified_time.slice(0, 16).replace('T', ' ') : '—'}

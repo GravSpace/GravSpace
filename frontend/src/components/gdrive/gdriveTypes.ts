@@ -16,6 +16,9 @@ export interface GDriveSettings {
   has_client_secret: boolean
   last_routed_account_id: number | null
   oauth_configured: boolean
+  encryption_enabled?: boolean
+  key_storage_mode?: 'stored' | 'memory_only'
+  idle_lock_minutes?: number
 }
 
 export interface GDriveAccount {
@@ -59,6 +62,9 @@ export interface GDriveFileItem {
   web_view_link: string
   modified_time: string
   synced_at: string
+  is_encrypted?: boolean
+  plain_size_bytes?: number
+  key_version?: number
 }
 
 export interface GDriveBucketShare {

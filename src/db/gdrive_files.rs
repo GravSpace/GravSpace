@@ -19,6 +19,11 @@ pub struct GDriveFileRecord {
     pub web_view_link: String,
     pub modified_time: String,
     pub synced_at: String,
+    pub is_encrypted: bool,
+    pub file_uid: String,
+    pub wrapped_dek: String,
+    pub key_version: i64,
+    pub plain_size_bytes: i64,
 }
 
 pub struct UpsertGDriveFile<'a> {
@@ -65,6 +70,27 @@ pub async fn upsert_file(conn: &Connection, f: &UpsertGDriveFile<'_>) -> Result<
             f.web_view_link,
             f.modified_time
         ],
+    )
+    .await
+    .map_err(|e| DbError::Query(e.to_string()))?;
+    Ok(())
+}
+
+/// Records per-file encryption metadata on an indexed Google Drive file without disturbing Drive sync fields.
+pub async fn set_file_encryption(
+    conn: &Connection,
+    account_id: i64,
+    drive_file_id: &str,
+    file_uid: &str,
+    wrapped_dek: &str,
+    key_version: i64,
+    plain_size_bytes: i64,
+) -> Result<(), AppError> {
+    conn.execute(
+        "UPDATE gdrive_files
+         SET is_encrypted = TRUE, file_uid = ?1, wrapped_dek = ?2, key_version = ?3, plain_size_bytes = ?4
+         WHERE account_id = ?5 AND drive_file_id = ?6",
+        params![file_uid, wrapped_dek, key_version, plain_size_bytes, account_id, drive_file_id],
     )
     .await
     .map_err(|e| DbError::Query(e.to_string()))?;
@@ -119,7 +145,8 @@ pub async fn list_files(
         .query(
             r#"SELECT f.id, f.account_id, COALESCE(a.email, ''), f.drive_file_id, f.parent_drive_id,
                       f.virtual_path, f.name, f.mime_type, f.is_folder, f.size_bytes,
-                      f.md5_checksum, f.web_view_link, f.modified_time, f.synced_at
+                      f.md5_checksum, f.web_view_link, f.modified_time, f.synced_at,
+                      f.is_encrypted, f.file_uid, f.wrapped_dek, f.key_version, f.plain_size_bytes
                FROM gdrive_files f
                LEFT JOIN gdrive_accounts a ON a.id = f.account_id
                WHERE (?1 IS NULL OR f.account_id = ?1)
@@ -166,6 +193,11 @@ fn map_file_row(row: &libsql::Row) -> Result<GDriveFileRecord, AppError> {
         web_view_link: row.get(11).unwrap_or_default(),
         modified_time: row.get(12).unwrap_or_default(),
         synced_at: row.get(13).unwrap_or_default(),
+        is_encrypted: row.get::<bool>(14).unwrap_or(false),
+        file_uid: row.get(15).unwrap_or_default(),
+        wrapped_dek: row.get(16).unwrap_or_default(),
+        key_version: row.get(17).unwrap_or(0),
+        plain_size_bytes: row.get(18).unwrap_or(0),
     })
 }
 
@@ -184,7 +216,8 @@ pub async fn list_files_under_prefix(
         .query(
             r#"SELECT f.id, f.account_id, COALESCE(a.email, ''), f.drive_file_id, f.parent_drive_id,
                       f.virtual_path, f.name, f.mime_type, f.is_folder, f.size_bytes,
-                      f.md5_checksum, f.web_view_link, f.modified_time, f.synced_at
+                      f.md5_checksum, f.web_view_link, f.modified_time, f.synced_at,
+                      f.is_encrypted, f.file_uid, f.wrapped_dek, f.key_version, f.plain_size_bytes
                FROM gdrive_files f
                LEFT JOIN gdrive_accounts a ON a.id = f.account_id
                WHERE f.is_folder = FALSE
@@ -203,12 +236,38 @@ pub async fn list_files_under_prefix(
     Ok(out)
 }
 
+pub async fn get_file_by_drive_id(
+    conn: &Connection,
+    account_id: i64,
+    drive_file_id: &str,
+) -> Result<Option<GDriveFileRecord>, AppError> {
+    let mut rows = conn
+        .query(
+            r#"SELECT f.id, f.account_id, COALESCE(a.email, ''), f.drive_file_id, f.parent_drive_id,
+                      f.virtual_path, f.name, f.mime_type, f.is_folder, f.size_bytes,
+                      f.md5_checksum, f.web_view_link, f.modified_time, f.synced_at,
+                      f.is_encrypted, f.file_uid, f.wrapped_dek, f.key_version, f.plain_size_bytes
+               FROM gdrive_files f
+               LEFT JOIN gdrive_accounts a ON a.id = f.account_id
+               WHERE f.account_id = ?1 AND f.drive_file_id = ?2"#,
+            params![account_id, drive_file_id],
+        )
+        .await
+        .map_err(|e| DbError::Query(e.to_string()))?;
+
+    match rows.next().await.map_err(|e| DbError::Query(e.to_string()))? {
+        Some(row) => Ok(Some(map_file_row(&row)?)),
+        None => Ok(None),
+    }
+}
+
 pub async fn get_file(conn: &Connection, id: i64) -> Result<Option<GDriveFileRecord>, AppError> {
     let mut rows = conn
         .query(
             r#"SELECT f.id, f.account_id, COALESCE(a.email, ''), f.drive_file_id, f.parent_drive_id,
                       f.virtual_path, f.name, f.mime_type, f.is_folder, f.size_bytes,
-                      f.md5_checksum, f.web_view_link, f.modified_time, f.synced_at
+                      f.md5_checksum, f.web_view_link, f.modified_time, f.synced_at,
+                      f.is_encrypted, f.file_uid, f.wrapped_dek, f.key_version, f.plain_size_bytes
                FROM gdrive_files f
                LEFT JOIN gdrive_accounts a ON a.id = f.account_id
                WHERE f.id = ?1"#,
@@ -259,7 +318,8 @@ pub async fn list_folders_by_virtual_path(
         .query(
             r#"SELECT f.id, f.account_id, COALESCE(a.email, ''), f.drive_file_id, f.parent_drive_id,
                       f.virtual_path, f.name, f.mime_type, f.is_folder, f.size_bytes,
-                      f.md5_checksum, f.web_view_link, f.modified_time, f.synced_at
+                      f.md5_checksum, f.web_view_link, f.modified_time, f.synced_at,
+                      f.is_encrypted, f.file_uid, f.wrapped_dek, f.key_version, f.plain_size_bytes
                FROM gdrive_files f
                LEFT JOIN gdrive_accounts a ON a.id = f.account_id
                WHERE f.is_folder = TRUE

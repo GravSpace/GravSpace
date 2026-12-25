@@ -29,6 +29,7 @@ import {
 } from '../ui/dropdown-menu'
 import type { BucketInfo } from '../../routes/admin/buckets/$bucket'
 import { BucketHeaderFederationBadge } from './FederationBadge'
+import { TONAL_CHIP } from './bucketBadgeStyles'
 import type { CrossServerShare } from '../federation/federationTypes'
 import type { GDriveBucketShare } from '../gdrive/gdriveTypes'
 import type { InboundFederationBinding } from './federationBadgeTypes'
@@ -143,11 +144,8 @@ export function BucketHeader({
           onDismissInbound={onDismissInbound}
         />
         {bucketInfo?.VersioningEnabled && (
-          <Badge
-            variant="outline"
-            className="hidden sm:flex text-[10px] h-5 py-0 px-1.5 font-medium border-[#4FB8B2]/35 text-[#4FB8B2] shrink-0 gap-1 items-center"
-          >
-            <Clock className="w-2.5 h-2.5" /> Versioned
+          <Badge variant="outline" className={`hidden sm:inline-flex ${TONAL_CHIP.versioned}`}>
+            <Clock className="w-3 h-3" /> Versioned
           </Badge>
         )}
       </div>

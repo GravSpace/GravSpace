@@ -6,7 +6,7 @@ members = [
 
 [package]
 name = "storage-server"
-version = "0.6.7"
+version = "0.7.0"
 edition = "2021"
 default-run = "storage-server"
 
@@ -26,6 +26,9 @@ redis = { version = "0.27", features = ["tokio-comp"], optional = true }
 async-trait = "0.1"
 async-stream = "0.3"
 aes-gcm = "0.10"
+rand_core = { version = "0.6", features = ["getrandom"] }
+grammers-client = "0.12"
+grammers-session = "0.12"
 sha2 = "0.10"
 hmac = "0.12"
 hex = "0.4"

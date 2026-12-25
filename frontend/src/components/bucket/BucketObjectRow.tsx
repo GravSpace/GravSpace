@@ -10,6 +10,7 @@ import {
   DropdownMenuTrigger,
 } from '../ui/dropdown-menu'
 import { Badge } from '../ui/badge'
+import { TONAL_CHIP } from './bucketBadgeStyles'
 import { formatSize, formatDate, getFileIcon, isPreviewable, getDisplayName } from './bucketTableHelpers'
 import type { S3Object, BucketInfo } from '../../routes/admin/buckets/$bucket'
 
@@ -56,7 +57,7 @@ export function ObjectRow({
   const isDir = obj.ContentType === 'application/x-directory' || obj.Key.endsWith('/')
 
   return (
-    <TableRow className={`hover:bg-muted/30 transition-colors ${selected ? 'bg-primary/10 dark:bg-primary/15' : ''}`}>
+    <TableRow className={`group hover:bg-accent/30 transition-colors ${selected ? 'bg-[#4FB8B2]/10 dark:bg-[#4FB8B2]/12' : ''}`}>
       <TableCell
         onClick={(e) => {
           e.stopPropagation()
@@ -69,50 +70,43 @@ export function ObjectRow({
         </div>
       </TableCell>
       <TableCell
-        className="cursor-pointer"
+        className="cursor-pointer py-2.5"
         onClick={() => {
           if (isDir) onNavigate(obj.Key.endsWith('/') ? obj.Key : obj.Key + '/')
           else if (isPreviewable(obj.Key)) onPreview(obj)
         }}
       >
         <div className="flex items-center gap-2.5">
-          <div className={`h-8 w-8 flex items-center justify-center rounded-lg shrink-0 ${isDir ? 'bg-amber-500/10' : 'bg-muted'}`}>
-            {isDir ? <Folder className="w-4 h-4 text-amber-500" /> : getFileIcon(obj.Key)}
+          <div className={`h-9 w-9 flex items-center justify-center rounded-xl shrink-0 ${isDir ? 'bg-amber-500/12 text-amber-600 dark:bg-amber-400/15 dark:text-amber-300' : 'bg-muted/80'}`}>
+            {isDir ? <Folder className="w-4 h-4" /> : getFileIcon(obj.Key)}
           </div>
           <div className="flex flex-col min-w-0">
             <span
-              className={`text-sm font-medium truncate ${isDir || isPreviewable(obj.Key) ? 'hover:text-primary cursor-pointer' : ''}`}
+              className={`text-[13.5px] font-medium truncate ${isDir || isPreviewable(obj.Key) ? 'hover:text-primary cursor-pointer' : ''}`}
               title={obj.Key}
             >
               {name}
             </span>
             <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
-              {obj.ContentType && <span className="text-[10px] text-muted-foreground font-mono">{obj.ContentType}</span>}
+              {obj.ContentType && <span className="text-[10.5px] text-muted-foreground font-mono">{obj.ContentType}</span>}
               {showVersions && (
-                <Badge
-                  variant={obj.IsLatest ? 'default' : 'secondary'}
-                  className={`text-[9px] h-4 px-1.5 font-mono ${
-                    obj.IsLatest
-                      ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30'
-                      : 'bg-muted text-muted-foreground border border-border/50'
-                  }`}
-                >
+                <Badge variant="outline" className={obj.IsLatest ? TONAL_CHIP.latest : TONAL_CHIP.versionOld}>
                   {obj.IsLatest ? 'latest' : `v: ${(obj.VersionID || '').slice(0, 8)}`}
                 </Badge>
               )}
               {!showVersions && obj.VersionID && bucketInfo?.VersioningEnabled && (
-                <span className="text-[10px] text-muted-foreground font-mono" title={`Version ID: ${obj.VersionID}`}>
+                <span className="text-[10.5px] text-muted-foreground font-mono" title={`Version ID: ${obj.VersionID}`}>
                   v: {obj.VersionID.slice(0, 8)}...
                 </span>
               )}
               {isPublicObj && (
-                <Badge className="text-[10px] h-4 px-1.5 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 border-0">
+                <Badge variant="outline" className={TONAL_CHIP.public}>
                   Public
                 </Badge>
               )}
               {obj.LockMode && (
-                <Badge variant="outline" className="text-[10px] h-4 px-1.5 border-amber-500/30 text-amber-600">
-                  <Lock className="w-2.5 h-2.5 mr-0.5" />
+                <Badge variant="outline" className={TONAL_CHIP.locked}>
+                  <Lock className="w-3 h-3" />
                   {obj.LockMode}
                 </Badge>
               )}
@@ -129,7 +123,7 @@ export function ObjectRow({
       <TableCell className="text-right">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" aria-label={`Actions for ${name}`} className="h-8 w-8">
+            <Button variant="ghost" size="icon" aria-label={`Actions for ${name}`} className="h-8 w-8 rounded-full">
               <MoreHorizontal className="w-4 h-4" />
             </Button>
           </DropdownMenuTrigger>

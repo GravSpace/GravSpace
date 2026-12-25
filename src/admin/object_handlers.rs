@@ -21,16 +21,7 @@ pub struct ListObjectsQuery {
 }
 
 fn format_utc_timestamp(raw: &str) -> String {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return String::new();
-    }
-    let iso = trimmed.replace(' ', "T");
-    if iso.ends_with('Z') || iso.contains('+') || iso.rfind('-').is_some_and(|i| i > 10) {
-        iso
-    } else {
-        format!("{iso}Z")
-    }
+    crate::s3::xml::format_s3_timestamp(raw)
 }
 
 pub async fn list_objects(
@@ -39,18 +30,25 @@ pub async fn list_objects(
     Query(query): Query<ListObjectsQuery>,
 ) -> Result<Response, AppError> {
     let conn = storage.db.conn()?;
-    let prefix = query.prefix.unwrap_or_default();
+    let prefix = query.prefix.unwrap_or_default().trim_start_matches('/').to_string();
     let delimiter = query.delimiter.unwrap_or_default();
-    let raw_objects = db::objects::list_objects(&conn, &bucket, &prefix).await?;
+    let raw_objects = crate::workers::sync_discovery::list_all_objects(&conn, &bucket, &prefix).await?;
 
     let mut objects = Vec::new();
     let mut common_prefixes = Vec::new();
     let mut seen_prefixes = HashSet::new();
+    let mut db_prefixes = HashSet::new();
+    let mut known_direct_files = HashSet::new();
+    let search_lower = query
+        .search
+        .as_deref()
+        .filter(|q| !q.is_empty())
+        .map(|q| q.to_lowercase());
 
     for o in raw_objects {
         let clean_key = o.key.trim_start_matches('/');
-        if let Some(ref q) = query.search {
-            if !q.is_empty() && !clean_key.to_lowercase().contains(&q.to_lowercase()) {
+        if let Some(ref q) = search_lower {
+            if !clean_key.to_lowercase().contains(q) {
                 continue;
             }
         }
@@ -60,12 +58,14 @@ pub async fn list_objects(
             let rel = clean_key.strip_prefix(&prefix).unwrap_or(clean_key);
             if let Some((dir, _)) = rel.split_once(&delimiter) {
                 let full_prefix = format!("{prefix}{dir}{delimiter}");
+                db_prefixes.insert(full_prefix.clone());
                 if seen_prefixes.insert(full_prefix.clone()) {
                     common_prefixes.push(full_prefix);
                 }
                 continue;
             }
         }
+        known_direct_files.insert(clean_key.to_string());
 
         let mod_utc = format_utc_timestamp(&o.modified_at);
         objects.push(json!({
@@ -91,6 +91,43 @@ pub async fn list_objects(
             "LegalHold": o.legal_hold,
             "legal_hold": o.legal_hold,
         }));
+    }
+
+    if delimiter == "/" {
+        let versioning_enabled = db::buckets::get_bucket_versioning(&conn, &bucket)
+            .await
+            .unwrap_or(false);
+        let root = storage.root.clone();
+        let bucket_c = bucket.clone();
+        let prefix_c = prefix.clone();
+        let known_c = known_direct_files;
+        let scan = tokio::task::spawn_blocking(move || {
+            crate::workers::sync_discovery::scan_disk_prefix(
+                &root,
+                &bucket_c,
+                &prefix_c,
+                &known_c,
+                versioning_enabled,
+            )
+        })
+        .await
+        .unwrap_or_default();
+
+        let has_new_folder = scan.folders.iter().any(|f| !db_prefixes.contains(f));
+        for folder in scan.folders {
+            if let Some(ref q) = search_lower {
+                if !folder.to_lowercase().contains(q) {
+                    continue;
+                }
+            }
+            if seen_prefixes.insert(folder.clone()) {
+                common_prefixes.push(folder);
+            }
+        }
+        common_prefixes.sort();
+        if search_lower.is_none() && (has_new_folder || scan.has_unindexed_files) {
+            crate::workers::sync_discovery::schedule_bucket_sync(storage.clone(), bucket.clone());
+        }
     }
 
     let mut versions = Vec::new();

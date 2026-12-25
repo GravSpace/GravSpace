@@ -154,15 +154,35 @@ pub async fn restore_gdrive_to_bucket(
             let token =
                 get_valid_access_token(&g_conn, &storage.config, http, item.account_id).await?;
             let resp = download_file(http, &token, &item.drive_file_id).await?;
-            storage
-                .put_object_stream_with_options(
-                    target_bucket,
-                    &target_key,
-                    resp.bytes_stream(),
-                    None,
-                    true,
+            if item.is_encrypted {
+                let ct = resp
+                    .bytes()
+                    .await
+                    .map_err(|e| AppError::Internal(format!("Encrypted restore read failed: {e}")))?;
+                let pt = crate::gdrive::file_crypto::decrypt_bytes_for_gdrive(
+                    &storage.gdrive_keys,
+                    &item.file_uid,
+                    &item.wrapped_dek,
+                    item.key_version,
+                    &ct,
                 )
-                .await
+                .await?;
+                storage
+                    .put_object(target_bucket, &target_key, pt, Some(item.mime_type.as_str()))
+                    .await
+                    .map(|_| ())
+            } else {
+                storage
+                    .put_object_stream_with_options(
+                        target_bucket,
+                        &target_key,
+                        resp.bytes_stream(),
+                        None,
+                        true,
+                    )
+                    .await
+                    .map(|_| ())
+            }
         }
         .await;
 
