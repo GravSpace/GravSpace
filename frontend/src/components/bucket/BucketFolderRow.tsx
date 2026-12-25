@@ -11,6 +11,7 @@ import {
 } from '../ui/dropdown-menu'
 import { Badge } from '../ui/badge'
 import { FolderFederationBadge } from './FederationBadge'
+import { TONAL_CHIP } from './bucketBadgeStyles'
 import type { CrossServerShare } from '../federation/federationTypes'
 import type { GDriveBucketShare } from '../gdrive/gdriveTypes'
 import type { InboundFederationBinding } from './federationBadgeTypes'
@@ -53,7 +54,7 @@ export function FolderRow({
   const folderName = prefix.replace(currentPrefix, '').replace(/\/$/, '')
 
   return (
-    <TableRow className={`group hover:bg-muted/30 transition-colors ${selected ? 'bg-primary/10 dark:bg-primary/15' : ''}`}>
+    <TableRow className={`group hover:bg-accent/30 transition-colors ${selected ? 'bg-[#4FB8B2]/10 dark:bg-[#4FB8B2]/12' : ''}`}>
       <TableCell
         onClick={(e) => {
           e.stopPropagation()
@@ -65,12 +66,12 @@ export function FolderRow({
           <Checkbox checked={selected} tabIndex={-1} aria-label={`Select folder ${folderName}`} />
         </div>
       </TableCell>
-      <TableCell onClick={() => onNavigate(prefix)} className="cursor-pointer">
-        <div className="flex items-center gap-2.5">
-          <div className="h-8 w-8 flex items-center justify-center rounded-lg bg-amber-500/10">
-            <Folder className="w-4 h-4 text-amber-500" />
+      <TableCell onClick={() => onNavigate(prefix)} className="cursor-pointer py-2.5">
+        <div className="flex items-center flex-wrap gap-2">
+          <div className="h-9 w-9 flex items-center justify-center rounded-xl bg-amber-500/12 text-amber-600 dark:bg-amber-400/15 dark:text-amber-300 shrink-0 transition-colors group-hover:bg-amber-500/18">
+            <Folder className="w-4 h-4" />
           </div>
-          <span className="font-medium text-sm">{folderName}/</span>
+          <span className="font-semibold text-[13.5px] text-foreground">{folderName}/</span>
           <FolderFederationBadge
             currentBucket={bucketName}
             folderPrefix={prefix}
@@ -80,7 +81,7 @@ export function FolderRow({
             onDismissInbound={onDismissInbound}
           />
           {isPublicFolder && (
-            <Badge className="text-[10px] h-4 px-1.5 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 border-0">
+            <Badge variant="outline" className={TONAL_CHIP.public}>
               Public
             </Badge>
           )}
@@ -95,7 +96,7 @@ export function FolderRow({
               variant="ghost"
               size="icon"
               aria-label={`Folder actions for ${folderName}`}
-              className="h-8 w-8 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
+              className="h-8 w-8 rounded-full sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
             >
               <MoreHorizontal className="w-4 h-4" />
             </Button>

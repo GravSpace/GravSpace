@@ -203,21 +203,53 @@ pub(crate) async fn process_single_item(storage: FileStorage, http: reqwest::Cli
     }
 
     let res: Result<Result<i64, &'static str>, AppError> = async {
-        if item.size_bytes > RESUMABLE_STAGE_THRESHOLD_BYTES {
+        let gfile = crate::db::gdrive_files::get_file_by_drive_id(&g_conn, item.account_id, &item.drive_file_id)
+            .await
+            .ok()
+            .flatten();
+        let is_encrypted = gfile.as_ref().is_some_and(|f| f.is_encrypted);
+
+        if is_encrypted || item.size_bytes > RESUMABLE_STAGE_THRESHOLD_BYTES {
             let part_path = restore_part_path(&storage, item.id);
             match download_staged_part(&storage, &http, &item, &part_path).await? {
                 Ok(written) => {
-                    storage
-                        .put_object_stream_with_options(
-                            &item.target_bucket,
-                            &item.target_key,
-                            Box::pin(open_object_byte_stream(part_path.clone())),
-                            None,
-                            true,
+                    let out_bytes = if let Some(f) = gfile.as_ref().filter(|f| f.is_encrypted) {
+                        let dec_path = part_path.with_extension("dec");
+                        let dec_len = crate::gdrive::file_crypto::decrypt_file_for_gdrive(
+                            &storage.gdrive_keys,
+                            &f.file_uid,
+                            &f.wrapped_dek,
+                            f.key_version,
+                            &part_path,
+                            &dec_path,
                         )
                         .await?;
+                        let put_res = storage
+                            .put_object_stream_with_options(
+                                &item.target_bucket,
+                                &item.target_key,
+                                Box::pin(open_object_byte_stream(dec_path.clone())),
+                                None,
+                                true,
+                            )
+                            .await;
+                        let _ = tokio::fs::remove_file(&dec_path).await;
+                        put_res?;
+                        dec_len as i64
+                    } else {
+                        storage
+                            .put_object_stream_with_options(
+                                &item.target_bucket,
+                                &item.target_key,
+                                Box::pin(open_object_byte_stream(part_path.clone())),
+                                None,
+                                true,
+                            )
+                            .await?;
+                        written
+                    };
                     let _ = tokio::fs::remove_file(&part_path).await;
-                    Ok(Ok(written))
+                    Ok(Ok(out_bytes))
                 }
                 Err(stop) => {
                     if stop == "cancelled" { let _ = tokio::fs::remove_file(&part_path).await; }

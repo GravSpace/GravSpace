@@ -1,6 +1,6 @@
 use super::{
     analytics_handlers, auth_handlers, bucket_handlers, federation_handlers, gdrive_files_handlers,
-    gdrive_handlers, gdrive_restore_handlers, gdrive_share_handlers, network_handlers, object_handlers, policy_handlers,
+    gdrive_handlers, gdrive_keys_handlers, gdrive_restore_handlers, gdrive_share_handlers, network_handlers, object_handlers, policy_handlers,
     presign_handlers, s3_explorer_handlers, settings_handlers, trash_handlers, user_handlers,
     webhook_handlers,
 };
@@ -233,6 +233,14 @@ pub fn admin_router(
         .route("/vault/export", get(vault_export_handlers::export_secrets))
         .route("/gdrive/overview", get(gdrive_handlers::get_overview))
         .route("/gdrive/settings", post(gdrive_handlers::update_pool_settings))
+        .route("/gdrive/keys/status", get(gdrive_keys_handlers::get_key_status))
+        .route("/gdrive/keys/setup", post(gdrive_keys_handlers::setup_key))
+        .route("/gdrive/keys/unlock", post(gdrive_keys_handlers::unlock_key))
+        .route("/gdrive/keys/lock", post(gdrive_keys_handlers::lock_key))
+        .route("/gdrive/keys/verify", post(gdrive_keys_handlers::verify_key))
+        .route("/gdrive/keys/rotate", post(gdrive_keys_handlers::rotate_key))
+        .route("/gdrive/keys/reset", post(gdrive_keys_handlers::reset_key))
+        .route("/gdrive/keys/mode", post(gdrive_keys_handlers::update_mode))
         .route("/gdrive/oauth/start", get(gdrive_handlers::oauth_start))
         .route("/gdrive/accounts/manual", post(gdrive_handlers::connect_manual_account))
         .route("/gdrive/accounts/{id}/refresh", post(gdrive_handlers::refresh_account))
@@ -261,6 +269,7 @@ pub fn admin_router(
         .route("/gdrive/queue", get(gdrive_share_handlers::list_gdrive_queue))
         .route("/gdrive/queue/retry", post(gdrive_share_handlers::retry_gdrive_queue))
         .route("/gdrive/queue/completed", delete(gdrive_share_handlers::clear_gdrive_queue))
+        .merge(super::telegram_routes::router())
         .layer(middleware::from_fn_with_state(
             storage.clone(),
             admin_rbac_middleware,

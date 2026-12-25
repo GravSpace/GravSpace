@@ -26,29 +26,49 @@ impl FileStorage {
     }
 
     pub async fn list_buckets(&self) -> Result<Vec<String>, AppError> {
-        if let Some(cached) = self.cache.get(cache::bucket_list_key()).await {
-            if let Ok(list) = serde_json::from_str::<Vec<String>>(&cached) {
-                return Ok(list);
+        let mut buckets: Vec<String> = match self.cache.get(cache::bucket_list_key()).await {
+            Some(cached) => serde_json::from_str::<Vec<String>>(&cached).unwrap_or_default(),
+            None => {
+                let conn = self.db.conn()?;
+                db::buckets::list_buckets(&conn)
+                    .await?
+                    .into_iter()
+                    .filter(|b| !b.starts_with('.'))
+                    .collect()
+            }
+        };
+
+        // Also surface top-level bucket directories created directly on disk.
+        let disk_buckets = crate::workers::sync_discovery::discover_disk_buckets(&self.root);
+        let mut changed = false;
+        let conn_opt = if !disk_buckets.is_empty() {
+            self.db.conn().ok()
+        } else {
+            None
+        };
+        for name in disk_buckets {
+            if !buckets.iter().any(|b| b == &name) {
+                if let Some(ref conn) = conn_opt {
+                    let _ = db::buckets::create_bucket(conn, &name, "admin").await;
+                }
+                buckets.push(name);
+                changed = true;
             }
         }
+        if changed || self.cache.get(cache::bucket_list_key()).await.is_none() {
+            buckets.sort();
+            buckets.dedup();
+            let _ = self
+                .cache
+                .set(
+                    cache::bucket_list_key(),
+                    &serde_json::to_string(&buckets).unwrap_or_default(),
+                    300,
+                )
+                .await;
+        }
 
-        let conn = self.db.conn()?;
-        let db_buckets = db::buckets::list_buckets(&conn).await?;
-        let filtered: Vec<String> = db_buckets
-            .into_iter()
-            .filter(|b| !b.starts_with('.'))
-            .collect();
-
-        let _ = self
-            .cache
-            .set(
-                cache::bucket_list_key(),
-                &serde_json::to_string(&filtered).unwrap_or_default(),
-                300,
-            )
-            .await;
-
-        Ok(filtered)
+        Ok(buckets)
     }
 
     pub async fn delete_bucket(&self, name: &str) -> Result<(), AppError> {

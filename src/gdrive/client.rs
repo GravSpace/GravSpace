@@ -247,6 +247,9 @@ pub async fn walk_folder_tree(
     Ok(results)
 }
 
+const REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
+const UPLOAD_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(180);
+
 pub async fn upload_bytes_to_folder(
     http: &reqwest::Client,
     token: &str,
@@ -273,6 +276,7 @@ pub async fn upload_bytes_to_folder(
         let resp = http
             .post(format!("{DRIVE_UPLOAD_BASE}/files"))
             .bearer_auth(token)
+            .timeout(UPLOAD_TIMEOUT)
             .query(&[
                 ("uploadType", "multipart"),
                 ("fields", "id,name,mimeType,size,md5Checksum,webViewLink,modifiedTime,parents"),
@@ -290,6 +294,7 @@ pub async fn upload_bytes_to_folder(
     let session_url = start_resumable_session(http, token, parent_id, filename, mime_type, len).await?;
     let resp = http
         .put(session_url)
+        .timeout(UPLOAD_TIMEOUT)
         .header(CONTENT_LENGTH, len.to_string())
         .header(CONTENT_TYPE, mime_type)
         .body(data)
@@ -341,6 +346,7 @@ pub async fn upload_file_path_to_folder(
 
     let resp = http
         .put(session_url)
+        .timeout(UPLOAD_TIMEOUT)
         .header(CONTENT_LENGTH, total_size.to_string())
         .header(CONTENT_TYPE, mime_type)
         .body(reqwest::Body::wrap_stream(stream))
@@ -361,6 +367,7 @@ async fn start_resumable_session(
     let resp = http
         .post(format!("{DRIVE_UPLOAD_BASE}/files"))
         .bearer_auth(token)
+        .timeout(REQUEST_TIMEOUT)
         .query(&[
             ("uploadType", "resumable"),
             ("fields", "id,name,mimeType,size,md5Checksum,webViewLink,modifiedTime,parents"),
@@ -436,6 +443,7 @@ pub async fn delete_drive_file(
     let resp = http
         .delete(format!("{DRIVE_API_BASE}/files/{file_id}"))
         .bearer_auth(token)
+        .timeout(REQUEST_TIMEOUT)
         .send()
         .await
         .map_err(|e| AppError::Internal(format!("Google Drive delete failed: {e}")))?;

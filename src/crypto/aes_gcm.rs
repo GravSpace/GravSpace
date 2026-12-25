@@ -20,9 +20,7 @@ pub fn encrypt_bytes(key: &[u8], plaintext: &[u8]) -> Result<Vec<u8>, String> {
     let cipher = Aes256Gcm::new_from_slice(key).map_err(|e| e.to_string())?;
 
     let mut base_nonce = [0u8; NONCE_SIZE];
-    for byte in &mut base_nonce {
-        *byte = rand_byte();
-    }
+    fill_nonce(&mut base_nonce)?;
 
     let mut output = Vec::with_capacity(NONCE_SIZE + plaintext.len() + TAG_SIZE);
     output.extend_from_slice(&base_nonce);
@@ -73,9 +71,7 @@ pub fn encrypt_stream<R: Read, W: Write>(
     let cipher = Aes256Gcm::new_from_slice(key).map_err(|e| e.to_string())?;
 
     let mut base_nonce = [0u8; NONCE_SIZE];
-    for byte in &mut base_nonce {
-        *byte = rand_byte();
-    }
+    fill_nonce(&mut base_nonce)?;
     writer
         .write_all(&base_nonce)
         .map_err(|e| e.to_string())?;
@@ -146,13 +142,15 @@ pub fn decrypt_stream<R: Read, W: Write>(
     Ok(total_written)
 }
 
-fn rand_byte() -> u8 {
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_nanos();
-    let pid = std::process::id();
-    (now as u8) ^ ((pid & 0xFF) as u8)
+pub fn fill_random_bytes(buf: &mut [u8]) -> Result<(), String> {
+    use rand_core::{OsRng, RngCore};
+    OsRng
+        .try_fill_bytes(buf)
+        .map_err(|e| format!("CSPRNG failure: {e}"))
+}
+
+fn fill_nonce(buf: &mut [u8; NONCE_SIZE]) -> Result<(), String> {
+    fill_random_bytes(buf)
 }
 
 #[cfg(test)]
@@ -168,5 +166,14 @@ mod tests {
 
         let decrypted = decrypt_bytes(key, &encrypted).expect("decrypt failed");
         assert_eq!(&decrypted[..], &original[..]);
+    }
+
+    #[test]
+    fn csprng_produces_unique_nonces() {
+        let mut a = [0u8; NONCE_SIZE];
+        let mut b = [0u8; NONCE_SIZE];
+        fill_random_bytes(&mut a).expect("rng a");
+        fill_random_bytes(&mut b).expect("rng b");
+        assert_ne!(a, b);
     }
 }

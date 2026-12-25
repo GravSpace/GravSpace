@@ -84,7 +84,7 @@ export function BucketObjectTable({
 
   if (loading && items.length === 0) {
     return (
-      <div className="rounded-xl border border-border bg-card h-48 flex items-center justify-center gap-2 text-sm text-muted-foreground">
+      <div className="rounded-2xl border border-border/80 bg-card h-48 flex items-center justify-center gap-2 text-sm text-muted-foreground">
         <Loader2 className="w-4 h-4 animate-spin text-[#4FB8B2]" />
         <span>Loading objects...</span>
       </div>
@@ -93,9 +93,9 @@ export function BucketObjectTable({
 
   return (
     <>
-      <div className="rounded-xl border border-border overflow-hidden bg-card shadow-2xs">
+      <div className="rounded-2xl border border-border/80 overflow-hidden bg-card">
         <Table>
-          <TableHeader className="bg-muted/30">
+          <TableHeader className="bg-muted/25">
             <TableRow>
               <TableHead className="w-10">
                 {allKeys.length > 0 && (

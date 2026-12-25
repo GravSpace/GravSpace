@@ -11,6 +11,7 @@ mod crypto;
 mod db;
 mod error;
 mod gdrive;
+mod telegram;
 mod health;
 mod metrics;
 mod s3;
@@ -58,6 +59,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let vault_db = Database::open_vault(&config.vault_database_url).await?;
     let federation_db = Database::open_federation(&config.federation_database_url).await?;
     let gdrive_db = Database::open_gdrive(&config.gdrive_database_url).await?;
+    let telegram_db = Database::open_telegram(&config.telegram_database_url).await?;
     db::migration::migrate_legacy_domains(&db, &vault_db, &federation_db).await?;
 
     // Seed initial admin user if not present (never overwrite existing admin password)
@@ -138,7 +140,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Some(audit_logger.clone()),
     )
     .with_dispatcher(dispatcher.clone())
-    .with_gdrive_db(gdrive_db.clone());
+    .with_gdrive_db(gdrive_db.clone())
+    .with_telegram_db(telegram_db.clone());
 
     // Start background workers
     workers::start_workers(storage.clone(), db.clone(), config.clone(), dispatcher.clone());

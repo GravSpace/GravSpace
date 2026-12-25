@@ -1,7 +1,7 @@
+use super::list_handlers::{has_query_param, list_objects_s3};
 use super::xml::{
-    s3_error, s3_xml_response, BucketItem, BucketsContainer, CommonPrefixItem, DeleteErrorXml,
-    DeleteObjectsRequest, DeleteResultXml, DeletedObjectXml, ListAllMyBucketsResult,
-    ListBucketResult, ObjectItem, Owner,
+    s3_error, s3_xml_response, BucketItem, BucketsContainer, DeleteErrorXml,
+    DeleteObjectsRequest, DeleteResultXml, DeletedObjectXml, ListAllMyBucketsResult, Owner,
 };
 use crate::auth::middleware::verify_s3_http;
 use crate::db;
@@ -11,7 +11,6 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use std::collections::HashSet;
 
 pub async fn list_buckets(
     State(storage): State<FileStorage>,
@@ -41,7 +40,8 @@ pub async fn list_buckets(
                 .into_iter()
                 .map(|name| BucketItem {
                     name,
-                    creation_date: chrono::Utc::now().to_rfc3339(),
+                    creation_date: chrono::Utc::now()
+                        .to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
                 })
                 .collect();
 
@@ -221,11 +221,11 @@ pub async fn get_bucket(
 ) -> Response {
     let query_str = request.uri().query().unwrap_or("");
 
-    let action = if query_str.contains("versioning") {
+    let action = if has_query_param(query_str, "versioning") {
         "s3:GetBucketVersioning"
-    } else if query_str.contains("cors") {
+    } else if has_query_param(query_str, "cors") {
         "s3:GetBucketCORS"
-    } else if query_str.contains("location") {
+    } else if has_query_param(query_str, "location") {
         "s3:GetBucketLocation"
     } else {
         "s3:ListBucket"
@@ -256,13 +256,13 @@ pub async fn get_bucket(
         Err(e) => return e.into_response(),
     };
 
-    if query_str.contains("location") {
+    if has_query_param(query_str, "location") {
         let xml = r#"<?xml version="1.0" encoding="UTF-8"?>
 <LocationConstraint xmlns="http://s3.amazonaws.com/doc/2006-03-01/">us-east-1</LocationConstraint>"#;
         return (StatusCode::OK, [("content-type", "application/xml")], xml).into_response();
     }
 
-    if query_str.contains("versioning") {
+    if has_query_param(query_str, "versioning") {
         let is_v = db::buckets::get_bucket_versioning(&conn, &bucket).await.unwrap_or(false);
         let status = if is_v { "Enabled" } else { "Suspended" };
         let xml = format!(
@@ -274,7 +274,7 @@ pub async fn get_bucket(
         return (StatusCode::OK, [("content-type", "application/xml")], xml).into_response();
     }
 
-    if query_str.contains("cors") {
+    if has_query_param(query_str, "cors") {
         if let Ok(Some(cors_str)) = storage.get_bucket_cors(&bucket).await {
             if !cors_str.is_empty() {
                 if cors_str.trim().starts_with('<') {
@@ -330,59 +330,7 @@ pub async fn get_bucket(
         );
     }
 
-    let prefix = get_query_param(query_str, "prefix").unwrap_or_default();
-    let delimiter = get_query_param(query_str, "delimiter").unwrap_or_default();
-
-    let objects = match db::objects::list_objects(&conn, &bucket, &prefix).await {
-        Ok(objs) => objs,
-        Err(e) => return e.into_response(),
-    };
-
-    let mut contents = Vec::new();
-    let mut common_prefixes = Vec::new();
-    let mut seen_prefixes = HashSet::new();
-
-    for obj in objects {
-        if !delimiter.is_empty() {
-            let rel = obj.key.strip_prefix(&prefix).unwrap_or(&obj.key);
-            if let Some((dir, _)) = rel.split_once(&delimiter) {
-                let full_prefix = format!("{prefix}{dir}{delimiter}");
-                if seen_prefixes.insert(full_prefix.clone()) {
-                    common_prefixes.push(CommonPrefixItem {
-                        prefix: full_prefix,
-                    });
-                }
-                continue;
-            }
-        }
-
-        let mod_time = obj.modified_at.replace(' ', "T");
-        let formatted_mod = if mod_time.ends_with('Z') {
-            mod_time
-        } else {
-            format!("{mod_time}Z")
-        };
-
-        contents.push(ObjectItem {
-            key: obj.key,
-            last_modified: formatted_mod,
-            etag: obj.etag.unwrap_or_default(),
-            size: obj.size,
-            storage_class: "STANDARD".to_string(),
-        });
-    }
-
-    let res = ListBucketResult {
-        name: bucket,
-        prefix,
-        marker: String::new(),
-        max_keys: 1000,
-        is_truncated: false,
-        contents,
-        common_prefixes,
-    };
-
-    s3_xml_response(StatusCode::OK, &res)
+    list_objects_s3(&storage, bucket, query_str).await
 }
 
 pub async fn delete_objects(
@@ -460,15 +408,4 @@ pub async fn delete_objects(
     }
 
     s3_xml_response(StatusCode::OK, &DeleteResultXml { deleted, errors })
-}
-
-fn get_query_param(query: &str, key: &str) -> Option<String> {
-    for pair in query.split('&') {
-        if let Some((k, v)) = pair.split_once('=') {
-            if k == key {
-                return Some(v.to_string());
-            }
-        }
-    }
-    None
 }

@@ -9,6 +9,8 @@ pub mod gdrive_worker;
 pub mod lifecycle;
 pub mod notifications;
 pub mod sync;
+pub mod sync_discovery;
+pub mod telegram_worker;
 pub mod trash;
 
 use crate::config::Config;
@@ -40,7 +42,9 @@ pub fn start_workers(
 
     tokio::spawn(federation_worker::start_federation_worker(storage.clone()));
 
-    tokio::spawn(gdrive_worker::start_gdrive_worker(storage));
+    tokio::spawn(gdrive_worker::start_gdrive_worker(storage.clone()));
+
+    tokio::spawn(telegram_worker::start_telegram_worker(storage));
 
     tokio::spawn(dispatcher.run());
 }

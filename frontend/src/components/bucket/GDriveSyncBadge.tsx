@@ -7,14 +7,11 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '../ui/tooltip'
+import { BADGE_TOOLTIP_PANEL, TONAL_CHIP } from './bucketBadgeStyles'
 
 function renderTooltipList(rules: GDriveBucketShare[]) {
   return (
-    <TooltipContent
-      side="top"
-      sideOffset={6}
-      className="p-3 bg-zinc-950/95 border border-border/80 text-foreground shadow-2xl rounded-xl min-w-[250px] max-w-sm space-y-2 select-none"
-    >
+    <TooltipContent side="top" sideOffset={6} className={BADGE_TOOLTIP_PANEL}>
       <div className="flex items-center justify-between border-b border-border/40 pb-2">
         <div className="flex items-center gap-1.5 font-semibold text-[11px] text-emerald-400">
           <UploadCloud className="w-3.5 h-3.5" />
@@ -65,9 +62,9 @@ export function GDriveBucketBadge({
           <Badge
             variant="outline"
             onClick={(e) => e.stopPropagation()}
-            className="text-[10px] h-4.5 py-0 px-2 rounded-full font-medium border-emerald-500/30 text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 shrink-0 gap-1 flex items-center cursor-default outline-none select-none hover:bg-emerald-500/15 transition-colors"
+            className={TONAL_CHIP.gdrive}
           >
-            <UploadCloud className="w-2.5 h-2.5 shrink-0" />
+            <UploadCloud className="w-3 h-3 shrink-0" />
             <span className="truncate max-w-[140px]">{label}</span>
           </Badge>
         </TooltipTrigger>
@@ -105,7 +102,7 @@ export function GDriveFolderBadge({
           <Badge
             variant="outline"
             onClick={(e) => e.stopPropagation()}
-            className="text-[10px] h-5 px-2 py-0 gap-1 font-medium cursor-default shrink-0 outline-none select-none rounded-full border-emerald-500/30 text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/15 transition-colors"
+            className={TONAL_CHIP.gdrive}
           >
             <UploadCloud className="w-3 h-3 shrink-0" />
             <span className="truncate max-w-[150px]">gDrive: /{target}</span>

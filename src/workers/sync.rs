@@ -96,7 +96,7 @@ pub(crate) fn should_sync_object(
     }
 }
 
-fn is_version_dir(dir: &Path, versioning_enabled: bool) -> Option<(PathBuf, String, u64, String)> {
+pub(crate) fn is_version_dir(dir: &Path, versioning_enabled: bool) -> Option<(PathBuf, String, u64, String)> {
     let latest_path = dir.join("latest");
     if latest_path.is_file() {
         if let Ok(ptr) = fs::read_to_string(&latest_path) {
@@ -181,6 +181,7 @@ async fn walk_and_index(
         Err(_) => return Ok(()),
     };
 
+    let mut has_visible_entry = false;
     for entry in entries.flatten() {
         let path = entry.path();
         let file_name = entry.file_name().to_string_lossy().to_string();
@@ -188,6 +189,7 @@ async fn walk_and_index(
         if file_name.starts_with('.') {
             continue;
         }
+        has_visible_entry = true;
 
         if path.is_dir() {
             if let Some((_v_path, v_id, size, disk_mtime)) = is_version_dir(&path, versioning_enabled) {
@@ -309,6 +311,43 @@ async fn walk_and_index(
             }
         }
     }
+
+    // Index empty non-hidden directories as virtual folder markers so they stay visible after sync.
+    if !prefix.is_empty() && !has_visible_entry {
+        if let Ok(conn) = storage.db.conn() {
+            let existing = db::objects::get_object_any_status(&conn, bucket, prefix, "")
+                .await
+                .ok()
+                .flatten();
+            if existing.is_none() {
+                let disk_mtime = fs::metadata(dir)
+                    .map(|m| file_modified_rfc3339(&m))
+                    .unwrap_or_else(|_| Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true));
+                let marker = ObjectRow {
+                    id: 0,
+                    bucket: bucket.to_string(),
+                    key: prefix.to_string(),
+                    version_id: String::new(),
+                    size: 0,
+                    etag: Some("\"0\"".to_string()),
+                    content_type: Some("application/x-directory".to_string()),
+                    modified_at: disk_mtime,
+                    is_latest: true,
+                    encryption_type: None,
+                    retain_until_date: None,
+                    legal_hold: false,
+                    lock_mode: None,
+                    deleted_at: None,
+                    legal_hold_reason: None,
+                    content_hash: None,
+                    compression_type: None,
+                    original_size: None,
+                    is_deduplicated: false,
+                };
+                let _ = db::objects::upsert_object(&conn, &marker).await;
+            }
+        }
+    }
     Ok(())
 }
 
@@ -384,6 +423,51 @@ mod tests {
         let nested = db::objects::list_objects(&conn, "edge", "202612011234/").await.unwrap();
         let nested_keys: Vec<&str> = nested.iter().map(|o| o.key.as_str()).collect();
         assert_eq!(nested_keys, vec!["202612011234/1769145185", "202612011234/other.txt"]);
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[tokio::test]
+    async fn sync_indexes_empty_folders_and_discovers_unindexed_disk_folders() {
+        let tmp = std::env::temp_dir().join(format!("grav_sync_empty_{}", uuid::Uuid::new_v4()));
+        let data_dir = tmp.join("data");
+        std::fs::create_dir_all(data_dir.join("edge/empty_dir")).unwrap();
+        std::fs::create_dir_all(data_dir.join("edge/non_empty")).unwrap();
+        std::fs::create_dir_all(data_dir.join("edge/.hidden_dir")).unwrap();
+        std::fs::write(data_dir.join("edge/non_empty/file.txt"), b"ok").unwrap();
+
+        // Discover folders BEFORE sync_bucket runs
+        let known = std::collections::HashSet::new();
+        let scan = crate::workers::sync_discovery::scan_disk_prefix(&data_dir, "edge", "", &known, false);
+        assert_eq!(scan.folders, vec!["empty_dir/", "non_empty/"]);
+        assert!(!scan.has_unindexed_files);
+
+        // Path traversal must be rejected
+        let bad = crate::workers::sync_discovery::scan_disk_prefix(&data_dir, "edge", "../", &known, false);
+        assert!(bad.folders.is_empty());
+
+        let turso = Database::open_turso(tmp.join("turso.db").to_str().unwrap()).await.unwrap();
+        let vault = Database::open_vault(tmp.join("vault.db").to_str().unwrap()).await.unwrap();
+        let fed = Database::open_federation(tmp.join("fed.db").to_str().unwrap()).await.unwrap();
+        let mut cfg = Config::load();
+        cfg.redis_url = None;
+        let storage = FileStorage::new(
+            &data_dir,
+            turso.clone(),
+            vault,
+            fed,
+            Arc::new(MemoryCache::default()),
+            Arc::new(cfg),
+            None,
+        );
+
+        sync_bucket(&storage, "edge").await.unwrap();
+        let conn = turso.conn().unwrap();
+        let all = db::objects::list_objects(&conn, "edge", "").await.unwrap();
+        let keys: Vec<&str> = all.iter().map(|o| o.key.as_str()).collect();
+        // Empty dir gets marker; non-empty dir does NOT get duplicate marker
+        assert_eq!(keys, vec!["empty_dir/", "non_empty/file.txt"]);
+        assert_eq!(all[0].content_type.as_deref(), Some("application/x-directory"));
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

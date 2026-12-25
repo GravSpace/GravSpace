@@ -6,9 +6,24 @@ CREATE TABLE IF NOT EXISTS gdrive_settings (
     client_id TEXT NOT NULL DEFAULT '',
     client_secret_enc TEXT NOT NULL DEFAULT '',
     last_routed_account_id INTEGER,
+    encryption_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+    key_storage_mode TEXT NOT NULL DEFAULT 'stored',
+    idle_lock_minutes INTEGER NOT NULL DEFAULT 0,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 INSERT OR IGNORE INTO gdrive_settings (id, routing_strategy, root_folder_name) VALUES (1, 'most_available', 'gDrive');
+
+CREATE TABLE IF NOT EXISTS gdrive_keys (
+    version INTEGER PRIMARY KEY,
+    fingerprint TEXT NOT NULL,
+    salt_hex TEXT NOT NULL,
+    kdf_algo TEXT NOT NULL DEFAULT 'pbkdf2_sha256',
+    kdf_iterations INTEGER NOT NULL DEFAULT 210000,
+    check_blob TEXT NOT NULL,
+    kek_enc TEXT NOT NULL DEFAULT '',
+    is_active BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
 
 CREATE TABLE IF NOT EXISTS gdrive_accounts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -44,6 +59,11 @@ CREATE TABLE IF NOT EXISTS gdrive_files (
     md5_checksum TEXT NOT NULL DEFAULT '',
     web_view_link TEXT NOT NULL DEFAULT '',
     modified_time TEXT NOT NULL DEFAULT '',
+    is_encrypted BOOLEAN NOT NULL DEFAULT FALSE,
+    file_uid TEXT NOT NULL DEFAULT '',
+    wrapped_dek TEXT NOT NULL DEFAULT '',
+    key_version INTEGER NOT NULL DEFAULT 0,
+    plain_size_bytes INTEGER NOT NULL DEFAULT 0,
     synced_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     UNIQUE(account_id, drive_file_id),
     FOREIGN KEY (account_id) REFERENCES gdrive_accounts(id) ON DELETE CASCADE

@@ -11,6 +11,9 @@ pub struct Config {
     pub vault_database_url: String,
     pub federation_database_url: String,
     pub gdrive_database_url: String,
+    pub telegram_database_url: String,
+    pub telegram_api_id: Option<i32>,
+    pub telegram_api_hash: Option<String>,
     pub google_client_id: Option<String>,
     pub google_client_secret: Option<String>,
     pub server_host: String,
@@ -70,6 +73,15 @@ impl Config {
             .unwrap_or_else(|_| "./db/federation.db".to_string());
         let gdrive_database_url = env::var("GDRIVE_DATABASE_URL")
             .unwrap_or_else(|_| "./db/gdrive.db".to_string());
+        let telegram_database_url = env::var("TELEGRAM_DATABASE_URL")
+            .unwrap_or_else(|_| "./db/telegram.db".to_string());
+        let telegram_api_id = env::var("TELEGRAM_API_ID")
+            .ok()
+            .and_then(|s| s.trim().parse::<i32>().ok())
+            .filter(|id| *id > 0);
+        let telegram_api_hash = env::var("TELEGRAM_API_HASH")
+            .ok()
+            .filter(|s| !s.trim().is_empty());
         let google_client_id = env::var("GOOGLE_CLIENT_ID")
             .ok()
             .filter(|s| !s.trim().is_empty());
@@ -127,6 +139,9 @@ impl Config {
             vault_database_url,
             federation_database_url,
             gdrive_database_url,
+            telegram_database_url,
+            telegram_api_id,
+            telegram_api_hash,
             google_client_id,
             google_client_secret,
             server_host,

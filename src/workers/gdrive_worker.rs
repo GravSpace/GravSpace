@@ -1,6 +1,6 @@
 use crate::db::gdrive_accounts::{get_settings, list_accounts};
 use crate::db::gdrive_files::{delete_file_record, list_files};
-use crate::db::gdrive_shares::GDriveQueueRow;
+use crate::db::gdrive_shares::{recover_stale_syncing_tasks, GDriveQueueRow};
 use crate::error::AppError;
 use crate::gdrive::bucket_sync::reconcile_all_enabled_gdrive_shares;
 use crate::gdrive::client::delete_drive_file;
@@ -10,11 +10,16 @@ use crate::gdrive::sync_service::refresh_account_quota_and_root;
 use crate::storage::FileStorage;
 use crate::workers::gdrive_upload_runner::process_gdrive_queue_batch;
 use std::collections::HashSet;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tracing::info;
+use tokio::sync::Semaphore;
+use tracing::{info, warn};
 
 const POLL_INTERVAL: Duration = Duration::from_secs(3);
 const QUOTA_REFRESH_INTERVAL: Duration = Duration::from_secs(300);
+const STALE_RECOVERY_INTERVAL: Duration = Duration::from_secs(60);
+const STALE_SYNCING_MINUTES: i64 = 10;
+const MAX_CONCURRENT_UPLOADS: usize = 3;
 
 /// Starts Google Drive pool sync worker (chunked `Bucket -> gDrive` queue + large `gDrive -> Bucket` restore worker).
 pub async fn start_gdrive_worker(storage: FileStorage) {
@@ -23,6 +28,12 @@ pub async fn start_gdrive_worker(storage: FileStorage) {
     }
 
     if let Ok(conn) = storage.gdrive_conn() {
+        if let Ok(settings) = get_settings(&conn, &storage.config).await {
+            let _ = storage
+                .gdrive_keys
+                .load_from_db(&conn, &settings.key_storage_mode, settings.idle_lock_minutes)
+                .await;
+        }
         let _ = conn
             .execute(
                 "UPDATE gdrive_sync_queue SET status = 'pending', updated_at = datetime('now') WHERE status = 'syncing'",
@@ -34,11 +45,24 @@ pub async fn start_gdrive_worker(storage: FileStorage) {
     tokio::spawn(start_restore_worker(storage.clone()));
 
     let http = build_long_transfer_http_client();
+    let sem = Arc::new(Semaphore::new(MAX_CONCURRENT_UPLOADS));
     let mut last_quota_sync = Instant::now();
+    let mut last_stale_check = Instant::now();
     info!("Started Google Drive multi-account upload, sync & large restore worker");
 
     loop {
-        let had_work = process_gdrive_queue_batch(&storage, &http).await;
+        let had_work = process_gdrive_queue_batch(&storage, &http, &sem).await;
+
+        if last_stale_check.elapsed() >= STALE_RECOVERY_INTERVAL {
+            last_stale_check = Instant::now();
+            if let Ok(conn) = storage.gdrive_conn() {
+                if let Ok(recovered) = recover_stale_syncing_tasks(&conn, STALE_SYNCING_MINUTES).await {
+                    if recovered > 0 {
+                        warn!("Recovered {recovered} stale syncing gDrive upload task(s)");
+                    }
+                }
+            }
+        }
 
         if last_quota_sync.elapsed() >= QUOTA_REFRESH_INTERVAL {
             last_quota_sync = Instant::now();

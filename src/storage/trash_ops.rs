@@ -63,6 +63,15 @@ impl FileStorage {
                 hash.as_deref(),
             )
             .await;
+            crate::telegram::bucket_sync::notify_telegram_bucket_change(
+                self,
+                bucket,
+                key,
+                "PUT",
+                size,
+                hash.as_deref(),
+            )
+            .await;
         }
         Ok(())
     }

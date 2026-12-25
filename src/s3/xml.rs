@@ -35,15 +35,31 @@ pub struct BucketItem {
     pub creation_date: String,
 }
 
+pub const S3_XML_NS: &str = "http://s3.amazonaws.com/doc/2006-03-01/";
+
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename = "ListBucketResult")]
 pub struct ListBucketResult {
+    #[serde(rename = "@xmlns", default)]
+    pub xmlns: String,
     #[serde(rename = "Name")]
     pub name: String,
     #[serde(rename = "Prefix")]
     pub prefix: String,
-    #[serde(rename = "Marker")]
-    pub marker: String,
+    #[serde(rename = "Delimiter", skip_serializing_if = "Option::is_none")]
+    pub delimiter: Option<String>,
+    #[serde(rename = "Marker", skip_serializing_if = "Option::is_none")]
+    pub marker: Option<String>,
+    #[serde(rename = "NextMarker", skip_serializing_if = "Option::is_none")]
+    pub next_marker: Option<String>,
+    #[serde(rename = "ContinuationToken", skip_serializing_if = "Option::is_none")]
+    pub continuation_token: Option<String>,
+    #[serde(rename = "NextContinuationToken", skip_serializing_if = "Option::is_none")]
+    pub next_continuation_token: Option<String>,
+    #[serde(rename = "StartAfter", skip_serializing_if = "Option::is_none")]
+    pub start_after: Option<String>,
+    #[serde(rename = "KeyCount", skip_serializing_if = "Option::is_none")]
+    pub key_count: Option<i64>,
     #[serde(rename = "MaxKeys")]
     pub max_keys: i64,
     #[serde(rename = "IsTruncated")]
@@ -172,6 +188,37 @@ pub struct DeleteErrorXml {
     pub message: String,
 }
 
+/// Formats timestamps into canonical S3 UTC ISO-8601 (`YYYY-MM-DDTHH:MM:SSZ`).
+/// Handles RFC3339 (`+00:00`, nanos), naive SQLite timestamps, and legacy double-suffix (`+00:00Z`).
+pub fn format_s3_timestamp(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    let candidate = trimmed
+        .strip_suffix('Z')
+        .filter(|s| chrono::DateTime::parse_from_rfc3339(s).is_ok())
+        .unwrap_or(trimmed);
+    if let Ok(dt) = chrono::DateTime::parse_from_rfc3339(candidate) {
+        return dt
+            .with_timezone(&chrono::Utc)
+            .to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+    }
+    for fmt in ["%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%dT%H:%M:%S%.f"] {
+        if let Ok(ndt) = chrono::NaiveDateTime::parse_from_str(trimmed, fmt) {
+            return ndt
+                .and_utc()
+                .to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+        }
+    }
+    let iso = trimmed.replace(' ', "T");
+    if iso.ends_with('Z') || iso.contains('+') || iso.rfind('-').is_some_and(|i| i > 10) {
+        iso
+    } else {
+        format!("{iso}Z")
+    }
+}
+
 pub fn escape_xml(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
     for ch in input.chars() {
@@ -211,11 +258,70 @@ pub fn s3_error(status: StatusCode, code: &str, message: &str, resource: &str) -
 
 #[cfg(test)]
 mod tests {
-    use super::{escape_xml, DeleteObjectsRequest};
+    use super::{
+        escape_xml, format_s3_timestamp, CommonPrefixItem, DeleteObjectsRequest,
+        ListBucketResult, ObjectItem, S3_XML_NS,
+    };
 
     #[test]
     fn escapes_xml_special_characters() {
         assert_eq!(escape_xml("a&b<c>\"'"), "a&amp;b&lt;c&gt;&quot;&apos;");
+    }
+
+    #[test]
+    fn formats_s3_timestamps_to_canonical_utc_z() {
+        assert_eq!(
+            format_s3_timestamp("2026-12-23T17:01:01.494519466+00:00"),
+            "2026-12-23T17:01:01Z"
+        );
+        assert_eq!(
+            format_s3_timestamp("2026-12-23T17:01:01.494519466+00:00Z"),
+            "2026-12-23T17:01:01Z"
+        );
+        assert_eq!(
+            format_s3_timestamp("2026-12-23 17:01:01"),
+            "2026-12-23T17:01:01Z"
+        );
+        assert_eq!(
+            format_s3_timestamp("2026-12-23T19:01:01+02:00"),
+            "2026-12-23T17:01:01Z"
+        );
+        assert_eq!(format_s3_timestamp(""), "");
+    }
+
+    #[test]
+    fn serializes_list_bucket_result_v2_with_namespace_and_common_prefixes() {
+        let res = ListBucketResult {
+            xmlns: S3_XML_NS.to_string(),
+            name: "demo".to_string(),
+            prefix: "dir/".to_string(),
+            delimiter: Some("/".to_string()),
+            marker: None,
+            next_marker: None,
+            continuation_token: Some("tok".to_string()),
+            next_continuation_token: None,
+            start_after: None,
+            key_count: Some(2),
+            max_keys: 1000,
+            is_truncated: false,
+            contents: vec![ObjectItem {
+                key: "dir/a&b.txt".to_string(),
+                last_modified: "2026-12-23T17:01:01Z".to_string(),
+                etag: "\"abc\"".to_string(),
+                size: 3,
+                storage_class: "STANDARD".to_string(),
+            }],
+            common_prefixes: vec![CommonPrefixItem {
+                prefix: "dir/sub/".to_string(),
+            }],
+        };
+        let xml = quick_xml::se::to_string(&res).unwrap();
+        assert!(xml.contains(r#"xmlns="http://s3.amazonaws.com/doc/2006-03-01/""#));
+        assert!(xml.contains("<Delimiter>/</Delimiter>"));
+        assert!(xml.contains("<KeyCount>2</KeyCount>"));
+        assert!(xml.contains("<CommonPrefixes><Prefix>dir/sub/</Prefix></CommonPrefixes>"));
+        assert!(xml.contains("<Key>dir/a&amp;b.txt</Key>"));
+        assert!(!xml.contains("<Marker>"));
     }
 
     #[test]

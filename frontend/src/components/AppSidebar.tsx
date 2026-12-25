@@ -15,6 +15,7 @@ import {
   Network,
   KeyRound,
   HardDrive,
+  Send,
 } from 'lucide-react'
 import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { Badge } from './ui/badge'
@@ -42,6 +43,7 @@ const navItems = [
   { path: '/admin/buckets', label: 'Buckets', icon: Database },
   { path: '/admin/federation', label: 'Federation & Sync', icon: Network },
   { path: '/admin/gdrive', label: 'Google Drive Pool', icon: HardDrive },
+  { path: '/admin/telegram', label: 'Telegram Drive', icon: Send },
   { path: '/admin/vault', label: 'Vault & Secrets', icon: KeyRound },
   { path: '/admin/presigns', label: 'Presigned Links', icon: LinkIcon },
   { path: '/admin/explorer', label: 'S3 API Explorer', icon: Terminal },

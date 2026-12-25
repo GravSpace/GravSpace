@@ -7,6 +7,7 @@ pub mod federation_recovery;
 pub mod federation_shares;
 pub mod gdrive_accounts;
 pub mod gdrive_files;
+pub mod gdrive_keys;
 pub mod gdrive_restore_jobs;
 pub mod gdrive_restore_logs;
 pub mod gdrive_restore_state;
@@ -22,7 +23,13 @@ pub mod replications;
 pub mod schema;
 pub mod schema_federation;
 pub mod schema_gdrive;
+pub mod schema_telegram;
 pub mod schema_vault;
+pub mod telegram_accounts;
+pub mod telegram_files;
+pub mod telegram_keys;
+pub mod telegram_restore;
+pub mod telegram_shares;
 pub mod settings;
 pub mod shard_migration;
 pub mod shards;
@@ -142,8 +149,58 @@ impl Database {
             "INTEGER NOT NULL DEFAULT 0",
         )
         .await?;
+        ensure_column_exists(
+            &conn,
+            "gdrive_settings",
+            "encryption_enabled",
+            "BOOLEAN NOT NULL DEFAULT FALSE",
+        )
+        .await?;
+        ensure_column_exists(
+            &conn,
+            "gdrive_settings",
+            "key_storage_mode",
+            "TEXT NOT NULL DEFAULT 'stored'",
+        )
+        .await?;
+        ensure_column_exists(
+            &conn,
+            "gdrive_settings",
+            "idle_lock_minutes",
+            "INTEGER NOT NULL DEFAULT 0",
+        )
+        .await?;
+        ensure_column_exists(
+            &conn,
+            "gdrive_files",
+            "is_encrypted",
+            "BOOLEAN NOT NULL DEFAULT FALSE",
+        )
+        .await?;
+        ensure_column_exists(&conn, "gdrive_files", "file_uid", "TEXT NOT NULL DEFAULT ''").await?;
+        ensure_column_exists(&conn, "gdrive_files", "wrapped_dek", "TEXT NOT NULL DEFAULT ''").await?;
+        ensure_column_exists(&conn, "gdrive_files", "key_version", "INTEGER NOT NULL DEFAULT 0").await?;
+        ensure_column_exists(&conn, "gdrive_files", "plain_size_bytes", "INTEGER NOT NULL DEFAULT 0").await?;
 
         tracing::info!("Turso Google Drive database initialized at {path_str}");
+        Ok(database)
+    }
+
+    /// Open and initialize Telegram Drive multi-account database (db/telegram.db)
+    pub async fn open_telegram(path_str: &str) -> Result<Self, AppError> {
+        let database = Self::open_local(path_str).await?;
+        let conn = database.conn()?;
+
+        for statement in schema_telegram::SCHEMA.split(';') {
+            let trimmed = statement.trim();
+            if !trimmed.is_empty() {
+                conn.execute(trimmed, ()).await.map_err(|e| {
+                    DbError::Query(format!("Failed to execute telegram schema statement: {e}"))
+                })?;
+            }
+        }
+
+        tracing::info!("Turso Telegram Drive database initialized at {path_str}");
         Ok(database)
     }
 

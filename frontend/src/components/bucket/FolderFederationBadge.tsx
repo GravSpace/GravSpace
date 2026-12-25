@@ -6,6 +6,7 @@ import type { GDriveBucketShare } from '../gdrive/gdriveTypes'
 import type { InboundFederationBinding } from './federationBadgeTypes'
 import { GDriveFolderBadge } from './GDriveSyncBadge'
 import { InboundFolderBadge } from './InboundFederationBadge'
+import { BADGE_TOOLTIP_PANEL, TONAL_CHIP } from './bucketBadgeStyles'
 
 export function FolderFederationBadge({
   currentBucket,
@@ -58,11 +59,7 @@ export function FolderFederationBadge({
           <TooltipTrigger asChild>
             <Badge
               variant="outline"
-              className={`text-[10px] h-5 px-2 py-0 gap-1.5 font-medium cursor-default shrink-0 outline-none select-none rounded-full transition-colors ${
-                isTwoWay
-                  ? 'bg-[#4FB8B2]/10 text-[#173A40] dark:text-[#4FB8B2] border-[#4FB8B2]/35 hover:bg-[#4FB8B2]/15'
-                  : 'bg-sky-500/10 text-sky-600 dark:text-sky-400 border-sky-500/30 hover:bg-sky-500/15'
-              }`}
+              className={isTwoWay ? TONAL_CHIP.syncTwoWay : TONAL_CHIP.syncOneWay}
               onClick={(e) => e.stopPropagation()}
             >
               {isTwoWay ? (
@@ -77,11 +74,7 @@ export function FolderFederationBadge({
               </span>
             </Badge>
           </TooltipTrigger>
-          <TooltipContent
-            side="top"
-            sideOffset={6}
-            className="p-3 bg-zinc-950 border border-border text-foreground shadow-xl rounded-xl min-w-[270px] max-w-sm space-y-2.5 pointer-events-none select-none"
-          >
+          <TooltipContent side="top" sideOffset={6} className={`${BADGE_TOOLTIP_PANEL} pointer-events-none`}>
             <div className="flex items-center justify-between gap-3 border-b border-border/40 pb-2">
               <div className="flex items-center gap-1.5 font-semibold text-[11px] text-foreground">
                 <span className={`w-1.5 h-1.5 rounded-full ${isTwoWay ? 'bg-[#4FB8B2]' : 'bg-sky-400'}`} />
