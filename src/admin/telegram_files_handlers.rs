@@ -1,9 +1,11 @@
+use crate::admin::telegram_sync_handlers::mark_telegram_ui_activity;
 use crate::db::telegram_accounts::{
     get_account, get_effective_api_creds, get_settings, list_accounts, set_last_routed_account,
 };
 use crate::db::telegram_files::{
     delete_file_record, get_file, list_file_parts, list_files, upsert_file, UpsertTelegramFile,
 };
+use crate::db::telegram_files_query::{list_files_page, FilePageQuery};
 use crate::db::telegram_restore::{
     create_restore_job, delete_restore_job, list_restore_jobs, set_restore_job_status,
     NewTelegramRestoreItem,
@@ -33,19 +35,44 @@ pub struct ListFilesQuery {
     pub prefix: Option<String>,
     pub search: Option<String>,
     pub account_id: Option<i64>,
+    pub origin: Option<String>,
+    pub cursor: Option<String>,
+    pub limit: Option<usize>,
+    pub paginated: Option<bool>,
 }
 
 pub async fn list_telegram_files(
     State(storage): State<FileStorage>,
     Query(query): Query<ListFilesQuery>,
 ) -> Result<Response, AppError> {
+    mark_telegram_ui_activity();
     let conn = storage.telegram_conn()?;
+    let use_page = query.paginated.unwrap_or(false)
+        || query.cursor.is_some()
+        || query.limit.is_some()
+        || query.origin.is_some();
+    if use_page {
+        let page = list_files_page(
+            &conn,
+            &FilePageQuery {
+                prefix: query.prefix.as_deref().unwrap_or(""),
+                search: query.search.as_deref(),
+                account_id: query.account_id,
+                origin: query.origin.as_deref(),
+                cursor: query.cursor.as_deref(),
+                limit: query.limit.unwrap_or(50),
+            },
+        )
+        .await?;
+        return Ok(Json(page).into_response());
+    }
     let files = list_files(
         &conn,
         query.prefix.as_deref().unwrap_or(""),
         query.search.as_deref(),
         query.account_id,
-    ).await?;
+    )
+    .await?;
     Ok(Json(files).into_response())
 }
 
@@ -181,14 +208,22 @@ pub async fn download_file(
         .map_err(|e| AppError::Internal(e.to_string()))
 }
 
+#[derive(Deserialize, Default)]
+pub struct DeleteFileQuery {
+    pub delete_remote: Option<bool>,
+}
+
 pub async fn delete_file(
     State(storage): State<FileStorage>,
     Path(id): Path<i64>,
+    Query(query): Query<DeleteFileQuery>,
 ) -> Result<Response, AppError> {
     let conn = storage.telegram_conn()?;
     let file = get_file(&conn, id).await?
         .ok_or_else(|| AppError::NotFound(format!("Telegram file #{id} not found")))?;
-    if !file.is_folder {
+    let default_remote = file.origin != "external";
+    let remove_remote = query.delete_remote.unwrap_or(default_remote);
+    if !file.is_folder && remove_remote {
         if let Ok((api_id, _)) = get_effective_api_creds(&conn, &storage.config).await {
             if let Ok(Some(acc)) = get_account(&conn, file.account_id).await {
                 let mut ids: Vec<i64> = list_file_parts(&conn, file.id).await.unwrap_or_default().into_iter().map(|p| p.telegram_message_id).collect();
@@ -199,7 +234,7 @@ pub async fn delete_file(
         }
     }
     delete_file_record(&conn, id).await?;
-    Ok(Json(json!({ "deleted": true })).into_response())
+    Ok(Json(json!({ "deleted": true, "deleted_remote": remove_remote && !file.is_folder })).into_response())
 }
 
 #[derive(Deserialize)]

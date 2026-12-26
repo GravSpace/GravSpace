@@ -22,6 +22,8 @@ pub struct TelegramFileRecord {
     pub manifest_msg_id: Option<i64>,
     pub source_bucket: Option<String>,
     pub source_key: Option<String>,
+    pub origin: String,
+    pub tg_msg_date: i64,
     pub synced_at: String,
 }
 
@@ -93,6 +95,8 @@ fn map_file_row(row: &libsql::Row) -> Result<TelegramFileRecord, AppError> {
         source_bucket: row.get(16).ok(),
         source_key: row.get(17).ok(),
         synced_at: row.get(18).unwrap_or_default(),
+        origin: row.get(19).unwrap_or_else(|_| "app".to_string()),
+        tg_msg_date: row.get(20).unwrap_or(0),
     })
 }
 
@@ -191,7 +195,7 @@ pub async fn get_file(conn: &Connection, id: i64) -> Result<Option<TelegramFileR
                     f.virtual_path, f.name, f.mime_type, f.is_folder,
                     f.plaintext_size, f.encrypted_size, f.plaintext_sha256, f.total_parts,
                     f.is_encrypted, f.wrapped_dek, f.key_version, f.manifest_msg_id,
-                    f.source_bucket, f.source_key, f.synced_at
+                    f.source_bucket, f.source_key, f.synced_at, f.origin, f.tg_msg_date
              FROM telegram_files f
              LEFT JOIN telegram_accounts a ON a.id = f.account_id
              WHERE f.id = ?1",
@@ -213,7 +217,7 @@ pub async fn get_file_by_uid(conn: &Connection, file_uid: &str) -> Result<Option
                     f.virtual_path, f.name, f.mime_type, f.is_folder,
                     f.plaintext_size, f.encrypted_size, f.plaintext_sha256, f.total_parts,
                     f.is_encrypted, f.wrapped_dek, f.key_version, f.manifest_msg_id,
-                    f.source_bucket, f.source_key, f.synced_at
+                    f.source_bucket, f.source_key, f.synced_at, f.origin, f.tg_msg_date
              FROM telegram_files f
              LEFT JOIN telegram_accounts a ON a.id = f.account_id
              WHERE f.file_uid = ?1",
@@ -235,7 +239,7 @@ pub async fn get_file_by_source(conn: &Connection, bucket: &str, key: &str) -> R
                     f.virtual_path, f.name, f.mime_type, f.is_folder,
                     f.plaintext_size, f.encrypted_size, f.plaintext_sha256, f.total_parts,
                     f.is_encrypted, f.wrapped_dek, f.key_version, f.manifest_msg_id,
-                    f.source_bucket, f.source_key, f.synced_at
+                    f.source_bucket, f.source_key, f.synced_at, f.origin, f.tg_msg_date
              FROM telegram_files f
              LEFT JOIN telegram_accounts a ON a.id = f.account_id
              WHERE f.source_bucket = ?1 AND f.source_key = ?2
@@ -264,7 +268,7 @@ pub async fn list_files(
                     f.virtual_path, f.name, f.mime_type, f.is_folder,
                     f.plaintext_size, f.encrypted_size, f.plaintext_sha256, f.total_parts,
                     f.is_encrypted, f.wrapped_dek, f.key_version, f.manifest_msg_id,
-                    f.source_bucket, f.source_key, f.synced_at
+                    f.source_bucket, f.source_key, f.synced_at, f.origin, f.tg_msg_date
              FROM telegram_files f
              LEFT JOIN telegram_accounts a ON a.id = f.account_id
              ORDER BY f.is_folder DESC, f.virtual_path ASC",

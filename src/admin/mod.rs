@@ -25,6 +25,7 @@ pub mod telegram_handlers;
 pub mod telegram_keys_handlers;
 pub mod telegram_routes;
 pub mod telegram_share_handlers;
+pub mod telegram_sync_handlers;
 pub mod trash_handlers;
 pub mod user_handlers;
 pub mod webhook_handlers;

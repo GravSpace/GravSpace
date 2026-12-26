@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
+import { useTelegramFiles } from './useTelegramFiles'
 import type {
   TelegramBucketShare,
   TelegramFileItem,
@@ -16,14 +17,10 @@ interface Options {
 
 export function useTelegramData({ apiBase, authFetch }: Options) {
   const [overview, setOverview] = useState<TelegramOverview | null>(null)
-  const [files, setFiles] = useState<TelegramFileItem[]>([])
   const [shares, setShares] = useState<TelegramBucketShare[]>([])
   const [queue, setQueue] = useState<TelegramQueueItem[]>([])
   const [restoreJobs, setRestoreJobs] = useState<TelegramRestoreJob[]>([])
   const [buckets, setBuckets] = useState<string[]>([])
-  const [prefix, setPrefix] = useState('')
-  const [search, setSearch] = useState('')
-  const [accountFilter, setAccountFilter] = useState<number | null>(null)
   const [loading, setLoading] = useState(true)
   const [uploading, setUploading] = useState(false)
 
@@ -32,14 +29,8 @@ export function useTelegramData({ apiBase, authFetch }: Options) {
     if (res.ok) setOverview(await res.json())
   }, [apiBase, authFetch])
 
-  const loadFiles = useCallback(async () => {
-    const params = new URLSearchParams()
-    if (prefix) params.set('prefix', prefix)
-    if (search) params.set('search', search)
-    if (accountFilter != null) params.set('account_id', String(accountFilter))
-    const res = await authFetch(`${apiBase}/admin/telegram/files?${params.toString()}`)
-    if (res.ok) setFiles((await res.json()) || [])
-  }, [apiBase, authFetch, prefix, search, accountFilter])
+  const fileState = useTelegramFiles({ apiBase, authFetch, onMutated: loadOverview })
+  const { loadFiles, prefix } = fileState
 
   const loadSharesAndQueue = useCallback(async () => {
     const [sRes, qRes] = await Promise.all([
@@ -78,10 +69,6 @@ export function useTelegramData({ apiBase, authFetch }: Options) {
   useEffect(() => {
     void refreshAll()
   }, [refreshAll])
-
-  useEffect(() => {
-    void loadFiles()
-  }, [loadFiles])
 
   async function updateSettings(patch: Partial<TelegramSettings> & { api_hash?: string }) {
     const res = await authFetch(`${apiBase}/admin/telegram/settings`, {
@@ -183,16 +170,6 @@ export function useTelegramData({ apiBase, authFetch }: Options) {
     URL.revokeObjectURL(url)
   }
 
-  async function deleteFile(item: TelegramFileItem) {
-    const res = await authFetch(`${apiBase}/admin/telegram/files/${item.id}`, { method: 'DELETE' })
-    if (res.ok) {
-      toast.success(`Deleted ${item.name}`)
-      await Promise.all([loadOverview(), loadFiles()])
-    } else {
-      toast.error('Failed to delete file')
-    }
-  }
-
   async function startRestore(payload: {
     file_id?: number
     source_prefix?: string
@@ -273,11 +250,28 @@ export function useTelegramData({ apiBase, authFetch }: Options) {
   }
 
   return {
-    overview, files, shares, queue, restoreJobs, buckets,
-    prefix, setPrefix, search, setSearch, accountFilter, setAccountFilter,
-    loading, uploading, refreshAll, loadOverview, loadFiles, loadSharesAndQueue,
-    updateSettings, updateAccount, deleteAccount,
-    uploadFiles, createFolder, downloadFile, deleteFile, startRestore,
-    toggleShare, reconcileShare, deleteShare, retryQueue, clearCompletedQueue,
+    overview,
+    shares,
+    queue,
+    restoreJobs,
+    buckets,
+    ...fileState,
+    loading,
+    uploading,
+    refreshAll,
+    loadOverview,
+    loadSharesAndQueue,
+    updateSettings,
+    updateAccount,
+    deleteAccount,
+    uploadFiles,
+    createFolder,
+    downloadFile,
+    startRestore,
+    toggleShare,
+    reconcileShare,
+    deleteShare,
+    retryQueue,
+    clearCompletedQueue,
   }
 }

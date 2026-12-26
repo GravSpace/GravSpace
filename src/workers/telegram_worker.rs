@@ -1,4 +1,5 @@
 use crate::admin::federation_handlers::broadcast_federation_event;
+use crate::admin::telegram_sync_handlers::{is_telegram_ui_recently_active, run_direct_sync_pass};
 use crate::db::telegram_accounts::{
     get_account, get_effective_api_creds, get_settings, list_accounts, set_account_status,
     set_last_routed_account,
@@ -12,6 +13,7 @@ use crate::db::telegram_shares::{
 use crate::error::AppError;
 use crate::storage::FileStorage;
 use crate::telegram::bucket_sync::reconcile_all_enabled_telegram_shares;
+use crate::telegram::client_pool::sweep_idle_clients;
 use crate::telegram::mtproto_client::MtprotoTransport;
 use crate::telegram::multipart_upload::{upload_file_multipart, UploadRequest};
 use crate::telegram::restore_worker::start_telegram_restore_worker;
@@ -27,6 +29,9 @@ use tracing::{debug, info, warn};
 const POLL_INTERVAL: Duration = Duration::from_secs(3);
 const RECONCILE_INTERVAL: Duration = Duration::from_secs(300);
 const STALE_CHECK_INTERVAL: Duration = Duration::from_secs(60);
+const DIRECT_SYNC_ACTIVE_INTERVAL: Duration = Duration::from_secs(60);
+const DIRECT_SYNC_IDLE_INTERVAL: Duration = Duration::from_secs(180);
+const EXTERNAL_RECONCILE_INTERVAL: Duration = Duration::from_secs(900);
 const MAX_CONCURRENT_UPLOADS: usize = 2;
 
 fn stage_path(storage: &FileStorage, task_id: i64) -> PathBuf {
@@ -54,14 +59,36 @@ pub async fn start_telegram_worker(storage: FileStorage) {
     let sem = Arc::new(Semaphore::new(MAX_CONCURRENT_UPLOADS));
     let mut last_reconcile = Instant::now();
     let mut last_stale = Instant::now();
+    let mut last_direct_sync = Instant::now();
+    let mut last_ext_reconcile = Instant::now();
+    let mut backfill_pending = false;
     info!("Started Telegram Drive encrypted multi-account sync worker");
 
     loop {
         let had_work = dispatch_queue_batch(&storage, &sem).await;
         if last_stale.elapsed() >= STALE_CHECK_INTERVAL {
             last_stale = Instant::now();
+            sweep_idle_clients().await;
             if let Ok(conn) = storage.telegram_conn() {
                 let _ = recover_stale_syncing_tasks(&conn, 10).await;
+            }
+        }
+        let sync_interval = if backfill_pending || is_telegram_ui_recently_active(300) {
+            DIRECT_SYNC_ACTIVE_INTERVAL
+        } else {
+            DIRECT_SYNC_IDLE_INTERVAL
+        };
+        if last_direct_sync.elapsed() >= sync_interval {
+            last_direct_sync = Instant::now();
+            let do_ext_reconcile = last_ext_reconcile.elapsed() >= EXTERNAL_RECONCILE_INTERVAL;
+            if do_ext_reconcile {
+                last_ext_reconcile = Instant::now();
+            }
+            match run_direct_sync_pass(&storage, None, do_ext_reconcile, true).await {
+                Ok((reports, _, _)) => {
+                    backfill_pending = reports.iter().any(|r| !r.backfill_done && r.flood_wait_secs.is_none());
+                }
+                Err(e) => warn!("Periodic Telegram direct upload sync failed: {e}"),
             }
         }
         if last_reconcile.elapsed() >= RECONCILE_INTERVAL {

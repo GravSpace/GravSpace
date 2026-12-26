@@ -45,6 +45,10 @@ CREATE TABLE IF NOT EXISTS telegram_accounts (
     flood_wait_until INTEGER NOT NULL DEFAULT 0,
     last_error TEXT,
     last_synced_at TIMESTAMP,
+    last_indexed_msg_id INTEGER NOT NULL DEFAULT 0,
+    backfill_offset_id INTEGER NOT NULL DEFAULT 0,
+    backfill_done BOOLEAN NOT NULL DEFAULT FALSE,
+    last_reconciled_msg_id INTEGER NOT NULL DEFAULT 0,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -66,11 +70,16 @@ CREATE TABLE IF NOT EXISTS telegram_files (
     manifest_msg_id INTEGER,
     source_bucket TEXT,
     source_key TEXT,
+    origin TEXT NOT NULL DEFAULT 'app',
+    tg_msg_date INTEGER NOT NULL DEFAULT 0,
     synced_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (account_id) REFERENCES telegram_accounts(id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS idx_tg_files_vpath ON telegram_files(virtual_path);
 CREATE INDEX IF NOT EXISTS idx_tg_files_acct ON telegram_files(account_id, is_folder);
+CREATE INDEX IF NOT EXISTS idx_tg_files_cursor ON telegram_files(is_folder, virtual_path);
+CREATE INDEX IF NOT EXISTS idx_tg_files_acct_cursor ON telegram_files(account_id, is_folder, virtual_path);
+CREATE INDEX IF NOT EXISTS idx_tg_files_source ON telegram_files(source_bucket, source_key);
 
 CREATE TABLE IF NOT EXISTS telegram_file_parts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

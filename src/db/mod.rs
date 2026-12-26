@@ -27,9 +27,11 @@ pub mod schema_telegram;
 pub mod schema_vault;
 pub mod telegram_accounts;
 pub mod telegram_files;
+pub mod telegram_files_query;
 pub mod telegram_keys;
 pub mod telegram_restore;
 pub mod telegram_shares;
+pub mod telegram_sync_state;
 pub mod settings;
 pub mod shard_migration;
 pub mod shards;
@@ -197,6 +199,22 @@ impl Database {
                 conn.execute(trimmed, ()).await.map_err(|e| {
                     DbError::Query(format!("Failed to execute telegram schema statement: {e}"))
                 })?;
+            }
+        }
+        // Safe upgrade path for existing db/telegram.db before creating indexes on new columns.
+        ensure_column_exists(&conn, "telegram_accounts", "last_indexed_msg_id", "INTEGER NOT NULL DEFAULT 0").await?;
+        ensure_column_exists(&conn, "telegram_accounts", "backfill_offset_id", "INTEGER NOT NULL DEFAULT 0").await?;
+        ensure_column_exists(&conn, "telegram_accounts", "backfill_done", "BOOLEAN NOT NULL DEFAULT FALSE").await?;
+        ensure_column_exists(&conn, "telegram_accounts", "last_reconciled_msg_id", "INTEGER NOT NULL DEFAULT 0").await?;
+        ensure_column_exists(&conn, "telegram_files", "origin", "TEXT NOT NULL DEFAULT 'app'").await?;
+        ensure_column_exists(&conn, "telegram_files", "tg_msg_date", "INTEGER NOT NULL DEFAULT 0").await?;
+        let post_indexes = [
+            "CREATE INDEX IF NOT EXISTS idx_tg_files_origin ON telegram_files(origin, is_folder)",
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_tg_parts_acct_msg ON telegram_file_parts(account_id, telegram_message_id) WHERE telegram_message_id > 0",
+        ];
+        for idx_sql in post_indexes {
+            if let Err(e) = conn.execute(idx_sql, ()).await {
+                tracing::warn!("Telegram post-migration index warning: {e}");
             }
         }
 
