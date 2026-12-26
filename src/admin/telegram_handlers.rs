@@ -4,8 +4,7 @@ use crate::db::telegram_accounts::{
     update_account_config, update_settings, upsert_account, TelegramSettingsPatch,
     UpsertTelegramAccount, PREMIUM_PART_MAX_BYTES, STANDARD_PART_MAX_BYTES,
 };
-use crate::db::telegram_files::{count_multipart_files, list_files};
-use crate::db::telegram_keys::count_encrypted_files;
+use crate::db::telegram_files_query::get_files_summary;
 use crate::error::AppError;
 use crate::storage::FileStorage;
 use crate::telegram::mtproto_client::{
@@ -28,23 +27,19 @@ pub async fn get_overview(State(storage): State<FileStorage>) -> Result<Response
     let settings = get_settings(&conn, &storage.config).await?;
     let accounts = list_accounts(&conn).await?;
     let key_status = storage.telegram_keys.status(&conn).await?;
-    let files = list_files(&conn, "", None, None).await.unwrap_or_default();
-    let total_files = files.iter().filter(|f| !f.is_folder).count();
-    let total_plaintext_bytes: i64 = files.iter().filter(|f| !f.is_folder).map(|f| f.plaintext_size).sum();
-    let total_encrypted_bytes: i64 = files.iter().filter(|f| !f.is_folder).map(|f| f.encrypted_size).sum();
-    let encrypted_files = count_encrypted_files(&conn).await.unwrap_or(0);
-    let multipart_files = count_multipart_files(&conn).await.unwrap_or(0);
+    let summary = get_files_summary(&conn).await?;
     let active_accounts = accounts.iter().filter(|a| a.enabled && a.status != "auth_error").count();
 
     Ok(Json(json!({
         "summary": {
             "total_accounts": accounts.len(),
             "active_accounts": active_accounts,
-            "total_files": total_files,
-            "encrypted_files": encrypted_files,
-            "multipart_files": multipart_files,
-            "total_plaintext_bytes": total_plaintext_bytes,
-            "total_encrypted_bytes": total_encrypted_bytes,
+            "total_files": summary.total_files,
+            "encrypted_files": summary.encrypted_files,
+            "external_files": summary.external_files,
+            "multipart_files": summary.multipart_files,
+            "total_plaintext_bytes": summary.total_plaintext_bytes,
+            "total_encrypted_bytes": summary.total_encrypted_bytes,
         },
         "settings": settings,
         "key_status": key_status,
@@ -243,7 +238,9 @@ pub async fn remove_account(
 ) -> Result<Response, AppError> {
     let conn = storage.telegram_conn()?;
     if let Some(acc) = get_account(&conn, id).await? {
-        let _ = tokio::fs::remove_file(account_session_path(&storage.root, acc.tg_user_id)).await;
+        let sess_path = account_session_path(&storage.root, acc.tg_user_id);
+        crate::telegram::client_pool::evict_client(&sess_path).await;
+        let _ = tokio::fs::remove_file(sess_path).await;
     }
     delete_account(&conn, id).await?;
     broadcast_federation_event("telegram_accounts_updated", json!({ "account_id": id }));

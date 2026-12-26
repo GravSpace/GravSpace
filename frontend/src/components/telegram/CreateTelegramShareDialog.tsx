@@ -58,7 +58,13 @@ export function CreateTelegramShareDialog({ open, onClose, onCreated, buckets, a
         toast.error(err.error || 'Failed to create Telegram backup rule')
         return
       }
-      toast.success('Telegram backup rule created')
+      const created = await res.json().catch(() => ({}))
+      const queued = Number(created?.queued_objects ?? 0)
+      toast.success(
+        queued > 0
+          ? `Telegram backup rule created (${queued} file(s) queued)`
+          : 'Telegram backup rule created',
+      )
       setName('')
       setSourcePrefix('')
       setTargetSubdir('')

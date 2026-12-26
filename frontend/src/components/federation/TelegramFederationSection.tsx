@@ -4,6 +4,7 @@ import { KeyRound, Send } from 'lucide-react'
 import { Button } from '../ui/button'
 import { TelegramSharesTable } from '../telegram/TelegramSharesTable'
 import { CreateTelegramShareDialog } from '../telegram/CreateTelegramShareDialog'
+import { useFederationStream } from '../../hooks/useFederationStream'
 import { useTelegramData } from '../telegram/useTelegramData'
 
 interface Props {
@@ -17,6 +18,15 @@ export function TelegramFederationSection({ apiBase, authFetch, localBuckets, mo
   const tg = useTelegramData({ apiBase, authFetch })
   const [openCreate, setOpenCreate] = useState(false)
   const keyUnlocked = Boolean(tg.overview?.key_status.is_unlocked)
+
+  useFederationStream({
+    onEvent: (msg) => {
+      if (msg.event.startsWith('telegram_')) {
+        void tg.loadOverview()
+        void tg.loadSharesAndQueue()
+      }
+    },
+  })
 
   if (mode === 'shares') {
     return (

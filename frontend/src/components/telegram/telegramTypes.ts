@@ -6,6 +6,7 @@ export interface TelegramSummary {
   active_accounts: number
   total_files: number
   encrypted_files: number
+  external_files?: number
   multipart_files: number
   total_plaintext_bytes: number
   total_encrypted_bytes: number
@@ -94,7 +95,21 @@ export interface TelegramFileItem {
   key_version: number
   source_bucket: string | null
   source_key: string | null
+  origin: 'app' | 'external' | string
+  tg_msg_date: number
   synced_at: string
+}
+
+export interface TelegramFilesPage {
+  items: TelegramFileItem[]
+  next_cursor: string | null
+  total_estimate: number
+}
+
+export interface TelegramSyncResult {
+  busy: boolean
+  indexed: number
+  removed: number
 }
 
 export interface TelegramBucketShare {

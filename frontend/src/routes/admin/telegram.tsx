@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs'
 import { FolderSync, KeyRound, Layers, Plus, RefreshCw, Send, Settings2, Users } from 'lucide-react'
@@ -38,12 +38,18 @@ function TelegramDrivePage() {
     onUpdated: () => { void tg.loadOverview(); void tg.loadSharesAndQueue() },
   })
 
+  const lastSseRefreshRef = useRef(0)
   useFederationStream({
     onEvent: (msg) => {
-      if (msg.event.startsWith('telegram_')) {
-        void tg.loadOverview()
-        void tg.loadSharesAndQueue()
-        void keys.loadKeyDetails()
+      if (!msg.event.startsWith('telegram_')) return
+      const now = Date.now()
+      if (now - lastSseRefreshRef.current < 1000) return
+      lastSseRefreshRef.current = now
+      void tg.loadOverview()
+      void tg.loadSharesAndQueue()
+      void keys.loadKeyDetails()
+      if (msg.event === 'telegram_files_synced') {
+        void tg.loadFiles()
       }
     },
   })
@@ -87,7 +93,7 @@ function TelegramDrivePage() {
                 <Users className="w-3.5 h-3.5" /> Accounts ({accounts.length})
               </TabsTab>
               <TabsTab value="files" className="gap-1.5 text-xs">
-                <Layers className="w-3.5 h-3.5" /> Encrypted Files ({tg.overview?.summary.total_files ?? 0})
+                <Layers className="w-3.5 h-3.5" /> Files ({tg.overview?.summary.total_files ?? 0})
               </TabsTab>
               <TabsTab value="shares" className="gap-1.5 text-xs">
                 <FolderSync className="w-3.5 h-3.5" /> Backup Rules ({tg.shares.length})
@@ -110,13 +116,24 @@ function TelegramDrivePage() {
             <TabsPanel value="files">
               <TelegramFileExplorer
                 files={tg.files}
+                accounts={accounts}
                 buckets={tg.buckets}
+                totalEstimate={tg.totalEstimate}
+                hasMore={tg.hasMore}
+                loadingMore={tg.loadingMore}
+                syncing={tg.syncing}
                 prefix={tg.prefix}
                 search={tg.search}
+                accountFilter={tg.accountFilter}
+                originFilter={tg.originFilter}
                 uploading={tg.uploading}
                 keyUnlocked={Boolean(keyStatus?.is_unlocked)}
                 onPrefixChange={tg.setPrefix}
                 onSearchChange={tg.setSearch}
+                onAccountFilterChange={tg.setAccountFilter}
+                onOriginFilterChange={tg.setOriginFilter}
+                onLoadMore={tg.loadMore}
+                onSyncNow={tg.triggerSync}
                 onUploadFiles={tg.uploadFiles}
                 onCreateFolder={tg.createFolder}
                 onDownload={tg.downloadFile}

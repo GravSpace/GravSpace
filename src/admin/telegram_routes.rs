@@ -1,5 +1,6 @@
 use super::{
     telegram_files_handlers, telegram_handlers, telegram_keys_handlers, telegram_share_handlers,
+    telegram_sync_handlers,
 };
 use crate::storage::FileStorage;
 use axum::{
@@ -24,6 +25,8 @@ pub fn router() -> Router<FileStorage> {
         .route("/telegram/keys/rotate", post(telegram_keys_handlers::rotate_key))
         .route("/telegram/keys/reset", post(telegram_keys_handlers::reset_key))
         .route("/telegram/files", get(telegram_files_handlers::list_telegram_files))
+        .route("/telegram/sync", post(telegram_sync_handlers::trigger_sync))
+        .route("/telegram/sync/status", get(telegram_sync_handlers::get_sync_status))
         .route("/telegram/files/upload", post(telegram_files_handlers::upload_file).layer(axum::extract::DefaultBodyLimit::disable()))
         .route("/telegram/files/{id}/download", get(telegram_files_handlers::download_file))
         .route("/telegram/files/{id}", delete(telegram_files_handlers::delete_file))

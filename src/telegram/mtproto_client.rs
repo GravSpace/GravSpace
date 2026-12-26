@@ -248,7 +248,7 @@ impl MtprotoTransport {
                 account.id
             )));
         }
-        connect_client(&path, self.api_id).await
+        crate::telegram::client_pool::get_or_connect_client(&path, self.api_id).await
     }
 
     fn peer_for(account: &TelegramAccountRecord) -> PeerRef {
@@ -357,5 +357,74 @@ impl TelegramTransport for MtprotoTransport {
             }
         }
         Err(TransportError::Other("Telegram did not return created channel metadata".to_string()))
+    }
+}
+
+fn extract_remote_media(media: grammers_client::media::Media, msg_id: i64) -> Option<crate::telegram::direct_sync::RemoteMediaMeta> {
+    use grammers_client::media::Media;
+    match media {
+        Media::Document(doc) => Some(crate::telegram::direct_sync::RemoteMediaMeta {
+            file_name: doc.name().map(str::to_string).unwrap_or_else(|| format!("document_{msg_id}")),
+            mime_type: doc.mime_type().unwrap_or("application/octet-stream").to_string(),
+            size_bytes: doc.size().unwrap_or(0) as i64,
+        }),
+        Media::Photo(photo) => Some(crate::telegram::direct_sync::RemoteMediaMeta {
+            file_name: format!("photo_{msg_id}.jpg"),
+            mime_type: "image/jpeg".to_string(),
+            size_bytes: photo.size().unwrap_or(0) as i64,
+        }),
+        _ => None,
+    }
+}
+
+#[async_trait]
+impl crate::telegram::direct_sync::RemoteHistorySource for MtprotoTransport {
+    async fn fetch_message_page(
+        &self,
+        account: &TelegramAccountRecord,
+        offset_id: i32,
+        limit: usize,
+    ) -> Result<Vec<crate::telegram::direct_sync::RemoteMessageItem>, TransportError> {
+        let client = self.client_for(account).await?;
+        let mut iter = client.iter_messages(Self::peer_for(account)).limit(limit);
+        if offset_id > 0 {
+            iter = iter.offset_id(offset_id);
+        }
+        let mut out = Vec::with_capacity(limit.min(100));
+        while let Some(msg) = iter.next().await.map_err(map_inv_err)? {
+            let msg_id = i64::from(msg.id());
+            let date_unix = match &msg.raw {
+                tl::enums::Message::Message(m) => i64::from(m.date),
+                tl::enums::Message::Service(s) => i64::from(s.date),
+                tl::enums::Message::Empty(_) => 0,
+            };
+            let caption = msg.text().to_string();
+            let media = msg.media().and_then(|m| extract_remote_media(m, msg_id));
+            out.push(crate::telegram::direct_sync::RemoteMessageItem {
+                message_id: msg_id,
+                date_unix,
+                caption,
+                media,
+            });
+        }
+        Ok(out)
+    }
+
+    async fn check_existing_message_ids(
+        &self,
+        account: &TelegramAccountRecord,
+        message_ids: &[i64],
+    ) -> Result<std::collections::HashSet<i64>, TransportError> {
+        if message_ids.is_empty() {
+            return Ok(std::collections::HashSet::new());
+        }
+        let client = self.client_for(account).await?;
+        let ids: Vec<i32> = message_ids.iter().filter(|id| **id > 0).map(|id| *id as i32).collect();
+        let msgs = client.get_messages_by_id(Self::peer_for(account), &ids).await.map_err(map_inv_err)?;
+        let mut found = std::collections::HashSet::new();
+        for msg in msgs.into_iter().flatten() {
+            found.insert(i64::from(msg.id()));
+        }
+        Ok(found)
     }
 }

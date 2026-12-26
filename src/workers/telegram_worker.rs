@@ -1,9 +1,10 @@
 use crate::admin::federation_handlers::broadcast_federation_event;
+use crate::admin::telegram_sync_handlers::{is_telegram_ui_recently_active, run_direct_sync_pass};
 use crate::db::telegram_accounts::{
     get_account, get_effective_api_creds, get_settings, list_accounts, set_account_status,
     set_last_routed_account,
 };
-use crate::db::telegram_files::{delete_file_record, get_file_by_uid, list_file_parts};
+use crate::db::telegram_files::{delete_file_record, get_file_by_source, get_file_by_uid, list_file_parts};
 use crate::db::telegram_shares::{
     claim_pending_tasks, mark_task_completed, mark_task_failed, mark_task_waiting_unlock,
     recover_stale_syncing_tasks, refresh_share_status, update_queue_progress,
@@ -12,6 +13,7 @@ use crate::db::telegram_shares::{
 use crate::error::AppError;
 use crate::storage::FileStorage;
 use crate::telegram::bucket_sync::reconcile_all_enabled_telegram_shares;
+use crate::telegram::client_pool::sweep_idle_clients;
 use crate::telegram::mtproto_client::MtprotoTransport;
 use crate::telegram::multipart_upload::{upload_file_multipart, UploadRequest};
 use crate::telegram::restore_worker::start_telegram_restore_worker;
@@ -27,6 +29,9 @@ use tracing::{debug, info, warn};
 const POLL_INTERVAL: Duration = Duration::from_secs(3);
 const RECONCILE_INTERVAL: Duration = Duration::from_secs(300);
 const STALE_CHECK_INTERVAL: Duration = Duration::from_secs(60);
+const DIRECT_SYNC_ACTIVE_INTERVAL: Duration = Duration::from_secs(60);
+const DIRECT_SYNC_IDLE_INTERVAL: Duration = Duration::from_secs(180);
+const EXTERNAL_RECONCILE_INTERVAL: Duration = Duration::from_secs(900);
 const MAX_CONCURRENT_UPLOADS: usize = 2;
 
 fn stage_path(storage: &FileStorage, task_id: i64) -> PathBuf {
@@ -46,25 +51,51 @@ pub async fn start_telegram_worker(storage: FileStorage) {
         }
         let _ = recover_stale_syncing_tasks(&conn, 0).await;
     }
-    let _ = reconcile_all_enabled_telegram_shares(&storage).await;
+    if let Err(e) = reconcile_all_enabled_telegram_shares(&storage).await {
+        warn!("Startup Telegram share reconcile failed: {e}");
+    }
     tokio::spawn(start_telegram_restore_worker(storage.clone()));
 
     let sem = Arc::new(Semaphore::new(MAX_CONCURRENT_UPLOADS));
     let mut last_reconcile = Instant::now();
     let mut last_stale = Instant::now();
+    let mut last_direct_sync = Instant::now();
+    let mut last_ext_reconcile = Instant::now();
+    let mut backfill_pending = false;
     info!("Started Telegram Drive encrypted multi-account sync worker");
 
     loop {
         let had_work = dispatch_queue_batch(&storage, &sem).await;
         if last_stale.elapsed() >= STALE_CHECK_INTERVAL {
             last_stale = Instant::now();
+            sweep_idle_clients().await;
             if let Ok(conn) = storage.telegram_conn() {
                 let _ = recover_stale_syncing_tasks(&conn, 10).await;
             }
         }
+        let sync_interval = if backfill_pending || is_telegram_ui_recently_active(300) {
+            DIRECT_SYNC_ACTIVE_INTERVAL
+        } else {
+            DIRECT_SYNC_IDLE_INTERVAL
+        };
+        if last_direct_sync.elapsed() >= sync_interval {
+            last_direct_sync = Instant::now();
+            let do_ext_reconcile = last_ext_reconcile.elapsed() >= EXTERNAL_RECONCILE_INTERVAL;
+            if do_ext_reconcile {
+                last_ext_reconcile = Instant::now();
+            }
+            match run_direct_sync_pass(&storage, None, do_ext_reconcile, true).await {
+                Ok((reports, _, _)) => {
+                    backfill_pending = reports.iter().any(|r| !r.backfill_done && r.flood_wait_secs.is_none());
+                }
+                Err(e) => warn!("Periodic Telegram direct upload sync failed: {e}"),
+            }
+        }
         if last_reconcile.elapsed() >= RECONCILE_INTERVAL {
             last_reconcile = Instant::now();
-            let _ = reconcile_all_enabled_telegram_shares(&storage).await;
+            if let Err(e) = reconcile_all_enabled_telegram_shares(&storage).await {
+                warn!("Periodic Telegram share reconcile failed: {e}");
+            }
         }
         if !had_work {
             tokio::time::sleep(POLL_INTERVAL).await;
@@ -151,10 +182,11 @@ async fn process_task(storage: FileStorage, task: TelegramQueueRow) {
 async fn execute_delete(
     storage: &FileStorage, conn: &turso::Connection, task: &TelegramQueueRow,
 ) -> Result<(Option<i64>, Option<String>, i64), AppError> {
-    let Some(uid) = task.file_uid.as_deref().filter(|s| !s.is_empty()) else {
-        return Ok((None, None, 0));
+    let file = match task.file_uid.as_deref().filter(|s| !s.is_empty()) {
+        Some(uid) => get_file_by_uid(conn, uid).await?,
+        None => get_file_by_source(conn, &task.source_bucket, &task.source_key).await?,
     };
-    let Some(file) = get_file_by_uid(conn, uid).await? else {
+    let Some(file) = file else {
         return Ok((None, None, 0));
     };
     let (api_id, _) = get_effective_api_creds(conn, &storage.config).await?;
@@ -165,7 +197,7 @@ async fn execute_delete(
         let _ = transport.delete_messages(&acc, &msg_ids).await;
     }
     delete_file_record(conn, file.id).await?;
-    Ok((Some(file.account_id), Some(uid.to_string()), 0))
+    Ok((Some(file.account_id), Some(file.file_uid), 0))
 }
 
 async fn execute_upload(
