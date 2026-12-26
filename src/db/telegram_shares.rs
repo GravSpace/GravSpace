@@ -275,11 +275,15 @@ pub async fn mark_task_failed(conn: &Connection, task_id: i64, attempts: i64, ma
 }
 
 pub async fn recover_stale_syncing_tasks(conn: &Connection, stale_minutes: i64) -> Result<u64, AppError> {
-    let mins = stale_minutes.max(1);
-    let sql = format!(
+    let sql = if stale_minutes <= 0 {
         "UPDATE telegram_sync_queue SET status = 'pending', next_retry_at = datetime('now'),
-         updated_at = datetime('now') WHERE status = 'syncing' AND datetime(updated_at) <= datetime('now', '-{mins} minutes')"
-    );
+         updated_at = datetime('now') WHERE status = 'syncing'".to_string()
+    } else {
+        format!(
+            "UPDATE telegram_sync_queue SET status = 'pending', next_retry_at = datetime('now'),
+             updated_at = datetime('now') WHERE status = 'syncing' AND datetime(updated_at) <= datetime('now', '-{stale_minutes} minutes')"
+        )
+    };
     Ok(conn.execute(&sql, ()).await.map_err(|e| DbError::Query(e.to_string()))?)
 }
 

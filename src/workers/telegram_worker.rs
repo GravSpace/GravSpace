@@ -3,7 +3,7 @@ use crate::db::telegram_accounts::{
     get_account, get_effective_api_creds, get_settings, list_accounts, set_account_status,
     set_last_routed_account,
 };
-use crate::db::telegram_files::{delete_file_record, get_file_by_uid, list_file_parts};
+use crate::db::telegram_files::{delete_file_record, get_file_by_source, get_file_by_uid, list_file_parts};
 use crate::db::telegram_shares::{
     claim_pending_tasks, mark_task_completed, mark_task_failed, mark_task_waiting_unlock,
     recover_stale_syncing_tasks, refresh_share_status, update_queue_progress,
@@ -46,7 +46,9 @@ pub async fn start_telegram_worker(storage: FileStorage) {
         }
         let _ = recover_stale_syncing_tasks(&conn, 0).await;
     }
-    let _ = reconcile_all_enabled_telegram_shares(&storage).await;
+    if let Err(e) = reconcile_all_enabled_telegram_shares(&storage).await {
+        warn!("Startup Telegram share reconcile failed: {e}");
+    }
     tokio::spawn(start_telegram_restore_worker(storage.clone()));
 
     let sem = Arc::new(Semaphore::new(MAX_CONCURRENT_UPLOADS));
@@ -64,7 +66,9 @@ pub async fn start_telegram_worker(storage: FileStorage) {
         }
         if last_reconcile.elapsed() >= RECONCILE_INTERVAL {
             last_reconcile = Instant::now();
-            let _ = reconcile_all_enabled_telegram_shares(&storage).await;
+            if let Err(e) = reconcile_all_enabled_telegram_shares(&storage).await {
+                warn!("Periodic Telegram share reconcile failed: {e}");
+            }
         }
         if !had_work {
             tokio::time::sleep(POLL_INTERVAL).await;
@@ -151,10 +155,11 @@ async fn process_task(storage: FileStorage, task: TelegramQueueRow) {
 async fn execute_delete(
     storage: &FileStorage, conn: &turso::Connection, task: &TelegramQueueRow,
 ) -> Result<(Option<i64>, Option<String>, i64), AppError> {
-    let Some(uid) = task.file_uid.as_deref().filter(|s| !s.is_empty()) else {
-        return Ok((None, None, 0));
+    let file = match task.file_uid.as_deref().filter(|s| !s.is_empty()) {
+        Some(uid) => get_file_by_uid(conn, uid).await?,
+        None => get_file_by_source(conn, &task.source_bucket, &task.source_key).await?,
     };
-    let Some(file) = get_file_by_uid(conn, uid).await? else {
+    let Some(file) = file else {
         return Ok((None, None, 0));
     };
     let (api_id, _) = get_effective_api_creds(conn, &storage.config).await?;
@@ -165,7 +170,7 @@ async fn execute_delete(
         let _ = transport.delete_messages(&acc, &msg_ids).await;
     }
     delete_file_record(conn, file.id).await?;
-    Ok((Some(file.account_id), Some(uid.to_string()), 0))
+    Ok((Some(file.account_id), Some(file.file_uid), 0))
 }
 
 async fn execute_upload(

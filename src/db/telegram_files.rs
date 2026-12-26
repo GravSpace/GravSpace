@@ -227,6 +227,29 @@ pub async fn get_file_by_uid(conn: &Connection, file_uid: &str) -> Result<Option
     }
 }
 
+pub async fn get_file_by_source(conn: &Connection, bucket: &str, key: &str) -> Result<Option<TelegramFileRecord>, AppError> {
+    let mut rows = conn
+        .query(
+            "SELECT f.id, f.file_uid, f.account_id,
+                    COALESCE(NULLIF(a.username, ''), NULLIF(a.display_name, ''), a.phone_masked) AS label,
+                    f.virtual_path, f.name, f.mime_type, f.is_folder,
+                    f.plaintext_size, f.encrypted_size, f.plaintext_sha256, f.total_parts,
+                    f.is_encrypted, f.wrapped_dek, f.key_version, f.manifest_msg_id,
+                    f.source_bucket, f.source_key, f.synced_at
+             FROM telegram_files f
+             LEFT JOIN telegram_accounts a ON a.id = f.account_id
+             WHERE f.source_bucket = ?1 AND f.source_key = ?2
+             ORDER BY f.id DESC LIMIT 1",
+            params![bucket, key],
+        )
+        .await
+        .map_err(|e| DbError::Query(e.to_string()))?;
+    match rows.next().await.map_err(|e| DbError::Query(e.to_string()))? {
+        Some(row) => Ok(Some(map_file_row(&row)?)),
+        None => Ok(None),
+    }
+}
+
 pub async fn list_files(
     conn: &Connection,
     prefix: &str,
