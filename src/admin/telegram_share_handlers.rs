@@ -51,14 +51,19 @@ pub async fn create_telegram_share(
         &payload.target_subdir, payload.routing_override.as_deref(),
         payload.encrypt_enabled, payload.propagate_delete,
     ).await?;
-    if payload.sync_existing {
-        let st = storage.clone();
-        tokio::spawn(async move {
-            let _ = reconcile_bucket_share(&st, id).await;
-        });
-    }
-    broadcast_federation_event("telegram_shares_updated", json!({ "share_id": id }));
-    Ok((StatusCode::CREATED, Json(json!({ "id": id }))).into_response())
+    let queued = if payload.sync_existing {
+        match reconcile_bucket_share(&storage, id).await {
+            Ok(n) => n,
+            Err(e) => {
+                tracing::warn!("Initial reconcile failed for Telegram share #{id}: {e}");
+                0
+            }
+        }
+    } else {
+        0
+    };
+    broadcast_federation_event("telegram_shares_updated", json!({ "share_id": id, "queued_objects": queued }));
+    Ok((StatusCode::CREATED, Json(json!({ "id": id, "queued_objects": queued }))).into_response())
 }
 
 #[derive(Deserialize)]

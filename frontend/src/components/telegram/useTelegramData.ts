@@ -221,7 +221,12 @@ export function useTelegramData({ apiBase, authFetch }: Options) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ enabled }),
     })
-    if (res.ok) await loadSharesAndQueue()
+    if (res.ok) {
+      await loadSharesAndQueue()
+    } else {
+      const err = await res.json().catch(() => ({}))
+      toast.error(err.error || 'Failed to update backup rule')
+    }
   }
 
   async function reconcileShare(id: number) {
@@ -230,6 +235,9 @@ export function useTelegramData({ apiBase, authFetch }: Options) {
       const data = await res.json()
       toast.success(`Queued ${data.queued ?? 0} file(s)`)
       await loadSharesAndQueue()
+    } else {
+      const err = await res.json().catch(() => ({}))
+      toast.error(err.error || 'Failed to reconcile backup rule')
     }
   }
 
@@ -238,17 +246,30 @@ export function useTelegramData({ apiBase, authFetch }: Options) {
     if (res.ok) {
       toast.success('Share rule deleted')
       await loadSharesAndQueue()
+    } else {
+      const err = await res.json().catch(() => ({}))
+      toast.error(err.error || 'Failed to delete backup rule')
     }
   }
 
   async function retryQueue() {
-    await authFetch(`${apiBase}/admin/telegram/queue/retry`, { method: 'POST' })
-    await loadSharesAndQueue()
+    const res = await authFetch(`${apiBase}/admin/telegram/queue/retry`, { method: 'POST' })
+    if (res.ok) {
+      await loadSharesAndQueue()
+    } else {
+      const err = await res.json().catch(() => ({}))
+      toast.error(err.error || 'Failed to retry queue')
+    }
   }
 
   async function clearCompletedQueue() {
-    await authFetch(`${apiBase}/admin/telegram/queue/completed`, { method: 'DELETE' })
-    await loadSharesAndQueue()
+    const res = await authFetch(`${apiBase}/admin/telegram/queue/completed`, { method: 'DELETE' })
+    if (res.ok) {
+      await loadSharesAndQueue()
+    } else {
+      const err = await res.json().catch(() => ({}))
+      toast.error(err.error || 'Failed to clear completed tasks')
+    }
   }
 
   return {
