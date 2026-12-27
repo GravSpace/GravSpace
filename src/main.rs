@@ -14,6 +14,7 @@ mod gdrive;
 mod telegram;
 mod health;
 mod metrics;
+mod robots_middleware;
 mod s3;
 mod storage;
 mod vault;
@@ -173,12 +174,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             config.clone(),
             audit_logger.clone(),
         ))
+        .layer(axum::middleware::from_fn(
+            robots_middleware::admin_noindex_header,
+        ))
         .layer(axum::extract::DefaultBodyLimit::disable())
         .layer(trace_layer.clone())
         .layer(cors.clone());
 
     // Build S3 API router
     let s3_app = s3::routes::s3_router(storage.clone())
+        .layer(axum::middleware::from_fn(
+            robots_middleware::s3_noindex_header,
+        ))
         .layer(axum::extract::DefaultBodyLimit::disable())
         .layer(trace_layer)
         .layer(cors);

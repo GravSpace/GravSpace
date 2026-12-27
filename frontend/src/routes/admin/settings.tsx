@@ -76,11 +76,11 @@ function SettingsPage() {
 
       <main className="flex-1 overflow-auto p-3.5 sm:p-6 max-w-3xl w-full">
         <Tabs defaultValue="general">
-          <TabsList className="mb-6 flex w-full sm:inline-flex sm:w-fit max-w-full overflow-x-auto overflow-y-hidden sm:overflow-visible scrollbar-none items-center justify-start gap-1 rounded-full border-0 bg-muted/70 p-1 group-data-[orientation=horizontal]/tabs:h-auto">
-            <TabsTrigger value="general" className="h-auto flex-1 sm:flex-none rounded-full px-3 sm:px-4 py-1.5 text-xs sm:text-sm">General</TabsTrigger>
-            <TabsTrigger value="storage" className="h-auto flex-1 sm:flex-none rounded-full px-3 sm:px-4 py-1.5 text-xs sm:text-sm">Storage</TabsTrigger>
-            <TabsTrigger value="security" className="h-auto flex-1 sm:flex-none rounded-full px-3 sm:px-4 py-1.5 text-xs sm:text-sm">Security</TabsTrigger>
-            <TabsTrigger value="integrations" className="h-auto flex-1 sm:flex-none rounded-full px-3 sm:px-4 py-1.5 text-xs sm:text-sm">Integrations</TabsTrigger>
+          <TabsList className="mb-6 flex w-full sm:inline-flex sm:w-fit max-w-full overflow-hidden items-center justify-start gap-1 rounded-full border-0 bg-muted/70 p-1 group-data-[orientation=horizontal]/tabs:h-auto">
+            <TabsTrigger value="general" className="h-auto flex-auto sm:flex-none rounded-full px-2.5 sm:px-4 py-1.5 text-xs sm:text-sm">General</TabsTrigger>
+            <TabsTrigger value="storage" className="h-auto flex-auto sm:flex-none rounded-full px-2.5 sm:px-4 py-1.5 text-xs sm:text-sm">Storage</TabsTrigger>
+            <TabsTrigger value="security" className="h-auto flex-auto sm:flex-none rounded-full px-2.5 sm:px-4 py-1.5 text-xs sm:text-sm">Security</TabsTrigger>
+            <TabsTrigger value="integrations" className="h-auto flex-auto sm:flex-none rounded-full px-2.5 sm:px-4 py-1.5 text-xs sm:text-sm">Integrations</TabsTrigger>
           </TabsList>
 
           <TabsContent value="general" className="space-y-6">
