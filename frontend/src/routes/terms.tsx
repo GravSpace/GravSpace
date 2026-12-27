@@ -7,6 +7,7 @@ export const Route = createFileRoute('/terms')({
   head: () => ({
     meta: [
       { title: 'Terms of Service | GravSpace' },
+      { name: 'robots', content: 'index, follow' },
       {
         name: 'description',
         content:

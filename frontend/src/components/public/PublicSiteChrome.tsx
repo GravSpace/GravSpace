@@ -67,6 +67,7 @@ export function PublicSiteChrome({ activePath, children }: PublicSiteChromeProps
             </Link>
             <Link
               to={ctaTo}
+              rel="nofollow"
               className="h-8 px-3.5 rounded-lg bg-[#4FB8B2] hover:bg-[#60D7CF] text-[#081316] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors shrink-0"
             >
               <span>{ctaLabel}</span>
@@ -103,7 +104,7 @@ export function PublicSiteChrome({ activePath, children }: PublicSiteChromeProps
             <Link to="/terms" className="hover:text-[#F1F5F4] transition-colors">
               Terms of Service
             </Link>
-            <Link to="/login" className="hover:text-[#F1F5F4] transition-colors">
+            <Link to="/login" rel="nofollow" className="hover:text-[#F1F5F4] transition-colors">
               Admin Sign In
             </Link>
           </div>

@@ -7,6 +7,7 @@ export const Route = createFileRoute('/privacy')({
   head: () => ({
     meta: [
       { title: 'Privacy Policy | GravSpace' },
+      { name: 'robots', content: 'index, follow' },
       {
         name: 'description',
         content:

@@ -7,6 +7,7 @@ export const Route = createFileRoute('/')({
   head: () => ({
     meta: [
       { title: 'GravSpace | Enterprise S3 Object Storage & Federation' },
+      { name: 'robots', content: 'index, follow' },
       {
         name: 'description',
         content:

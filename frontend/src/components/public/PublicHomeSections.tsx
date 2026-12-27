@@ -62,6 +62,7 @@ export function PublicHomeSections() {
           <div className="flex flex-wrap items-center gap-3 pt-1">
             <Link
               to={isConsoleReady ? '/admin/dashboard' : '/login'}
+              rel="nofollow"
               className="h-10 px-5 rounded-lg bg-[#4FB8B2] hover:bg-[#60D7CF] text-[#081316] text-sm font-semibold inline-flex items-center gap-2 transition-colors"
             >
               <span>{isConsoleReady ? 'Open Admin Console' : 'Sign in to Console'}</span>
