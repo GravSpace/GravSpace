@@ -17,10 +17,12 @@ pub mod legacy_cleanup;
 pub mod migration;
 pub mod multipart;
 pub mod objects;
+pub mod objects_query;
 pub mod policies;
 pub mod presign;
 pub mod replications;
 pub mod schema;
+pub mod schema_alter;
 pub mod schema_federation;
 pub mod schema_gdrive;
 pub mod schema_telegram;
@@ -41,6 +43,7 @@ pub mod vault_env;
 pub mod vault_project;
 pub mod webhooks;
 
+use crate::db::schema_alter::ensure_column_exists;
 use crate::error::{AppError, DbError};
 use std::path::Path;
 use std::sync::Arc;
@@ -303,31 +306,6 @@ async fn open_with_retry(path_str: &str) -> Result<TursoDb, AppError> {
 fn is_transient_lock_error(msg: &str) -> bool {
     let lower = msg.to_ascii_lowercase();
     lower.contains("busy") || lower.contains("locked")
-}
-
-async fn ensure_column_exists(
-    conn: &Connection,
-    table: &str,
-    column: &str,
-    col_def: &str,
-) -> Result<(), AppError> {
-    let pragma_sql = format!("PRAGMA table_info({table});");
-    if let Ok(mut rows) = conn.query(&pragma_sql, ()).await {
-        let mut exists = false;
-        while let Ok(Some(row)) = rows.next().await {
-            if let Ok(name) = row.get::<String>(1) {
-                if name.eq_ignore_ascii_case(column) {
-                    exists = true;
-                    break;
-                }
-            }
-        }
-        if !exists {
-            let alter_sql = format!("ALTER TABLE {table} ADD COLUMN {column} {col_def};");
-            let _ = conn.execute(&alter_sql, ()).await;
-        }
-    }
-    Ok(())
 }
 
 #[cfg(test)]

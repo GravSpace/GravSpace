@@ -13,6 +13,37 @@ const OBJECT_SCAN_PAGE_SIZE: usize = 5_000;
 const OBJECT_SCAN_MAX_PAGES: usize = 100;
 
 static BUCKET_SYNC_COOLDOWNS: OnceLock<Mutex<HashMap<String, Instant>>> = OnceLock::new();
+static SYNC_IN_FLIGHT: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+
+pub struct InFlightSyncGuard {
+    bucket: String,
+}
+
+impl Drop for InFlightSyncGuard {
+    fn drop(&mut self) {
+        let set = SYNC_IN_FLIGHT.get_or_init(|| Mutex::new(HashSet::new()));
+        let mut guard = set.lock().unwrap_or_else(|e| e.into_inner());
+        guard.remove(&self.bucket);
+    }
+}
+
+/// Ensures at most one `sync_bucket` execution runs per bucket at a time, releasing automatically on drop/panic.
+pub fn try_acquire_sync_guard(bucket: &str) -> Option<InFlightSyncGuard> {
+    let set = SYNC_IN_FLIGHT.get_or_init(|| Mutex::new(HashSet::new()));
+    let mut guard = set.lock().unwrap_or_else(|e| e.into_inner());
+    if guard.insert(bucket.to_string()) {
+        Some(InFlightSyncGuard {
+            bucket: bucket.to_string(),
+        })
+    } else {
+        None
+    }
+}
+
+pub(crate) fn is_sync_in_flight(bucket: &str) -> bool {
+    let set = SYNC_IN_FLIGHT.get_or_init(|| Mutex::new(HashSet::new()));
+    set.lock().unwrap_or_else(|e| e.into_inner()).contains(bucket)
+}
 
 /// Reads all latest objects for a prefix using keyset pagination so buckets
 /// with more than 10,000 objects do not silently drop folders or keys.
@@ -169,6 +200,9 @@ pub fn discover_disk_buckets(root: &Path) -> Vec<String> {
 /// Triggers a debounced background `sync_bucket` so unindexed disk content
 /// becomes indexed in DB without hammering the filesystem on every list request.
 pub fn schedule_bucket_sync(storage: FileStorage, bucket: String) {
+    if is_sync_in_flight(&bucket) {
+        return;
+    }
     let map = BUCKET_SYNC_COOLDOWNS.get_or_init(|| Mutex::new(HashMap::new()));
     let now = Instant::now();
     let should_spawn = {
@@ -190,4 +224,22 @@ pub fn schedule_bucket_sync(storage: FileStorage, bucket: String) {
             tracing::warn!("Background sync for bucket '{bucket}' failed: {e}");
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{is_sync_in_flight, try_acquire_sync_guard};
+
+    #[test]
+    fn in_flight_sync_guard_blocks_overlap_and_releases_on_drop() {
+        let bucket = format!("guard-test-{}", uuid::Uuid::new_v4());
+        assert!(!is_sync_in_flight(&bucket));
+        let g1 = try_acquire_sync_guard(&bucket);
+        assert!(g1.is_some());
+        assert!(is_sync_in_flight(&bucket));
+        assert!(try_acquire_sync_guard(&bucket).is_none());
+        drop(g1);
+        assert!(!is_sync_in_flight(&bucket));
+        assert!(try_acquire_sync_guard(&bucket).is_some());
+    }
 }

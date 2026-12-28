@@ -3,7 +3,7 @@ use libsql::{params, Connection};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-const OBJECT_COLS: &str = "id, bucket, key, version_id, size, etag, content_type, modified_at, \
+pub(crate) const OBJECT_COLS: &str = "id, bucket, key, version_id, size, etag, content_type, modified_at, \
 is_latest, encryption_type, retain_until_date, legal_hold, lock_mode, deleted_at, \
 legal_hold_reason, content_hash, compression_type, original_size, is_deduplicated";
 
@@ -153,7 +153,7 @@ pub async fn list_objects_paged(
         "SELECT {OBJECT_COLS} FROM {table} \
          WHERE bucket = ?1 AND is_latest = TRUE AND deleted_at IS NULL AND key LIKE ?2 ESCAPE '\\' \
            AND (?3 = '' OR key > ?3) \
-         ORDER BY key ASC LIMIT ?4"
+         ORDER BY bucket ASC, key ASC LIMIT ?4"
     );
 
     let mut rows = conn
@@ -405,7 +405,7 @@ pub async fn get_keys_by_prefix(
     Ok(keys)
 }
 
-fn row_to_object(row: &libsql::Row) -> Result<ObjectRow, AppError> {
+pub(crate) fn row_to_object(row: &libsql::Row) -> Result<ObjectRow, AppError> {
     let is_latest: i64 = row.get(8).unwrap_or(0);
     let legal_hold: i64 = row.get(11).unwrap_or(0);
     let is_deduplicated: i64 = row.get(18).unwrap_or(0);

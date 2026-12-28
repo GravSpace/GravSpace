@@ -3,11 +3,10 @@ use super::xml::{escape_xml, s3_error};
 use crate::auth::middleware::verify_s3_http;
 use crate::db;
 use crate::storage::{
-    object_stream_ops::{open_object_byte_stream, open_object_range_stream, parse_byte_range},
+    object_gzip_stream::build_stream_response_parts,
     FileStorage,
 };
 use axum::{
-    body::Body,
     extract::{Path, Request, State},
     http::{header, StatusCode},
     response::{IntoResponse, Response},
@@ -135,31 +134,16 @@ pub async fn get_object(
         .map(str::to_string);
     let version_id = get_query_param(query_str, "versionId");
 
-    if let Ok(Some((file_path, total_len, meta))) = storage
-        .resolve_raw_object_path(&bucket, &key, version_id.as_deref())
+    if let Ok(Some(streamable)) = storage
+        .resolve_streamable_object(&bucket, &key, version_id.as_deref())
         .await
     {
-        let (status, content_range, content_len, body) = if let Some(ref rh) = range_header {
-            match parse_byte_range(rh, total_len) {
-                Ok((start, end)) => {
-                    let len = end - start + 1;
-                    (
-                        StatusCode::PARTIAL_CONTENT,
-                        Some(format!("bytes {start}-{end}/{total_len}")),
-                        len,
-                        Body::from_stream(open_object_range_stream(file_path, start, len)),
-                    )
-                }
+        let (status, content_range, content_len, body) =
+            match build_stream_response_parts(&streamable, range_header.as_deref()) {
+                Ok(parts) => parts,
                 Err(e) => return e.into_response(),
-            }
-        } else {
-            (
-                StatusCode::OK,
-                None,
-                total_len.max(0) as u64,
-                Body::from_stream(open_object_byte_stream(file_path)),
-            )
-        };
+            };
+        let meta = streamable.into_meta();
 
         if let Some(ref audit) = storage.audit {
             let audit_c = audit.clone();
@@ -178,8 +162,12 @@ pub async fn get_object(
             .body(body)
             .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response());
         let res_headers = res.headers_mut();
-        res_headers.insert(header::ACCEPT_RANGES, header::HeaderValue::from_static("bytes"));
-        res_headers.insert(header::CONTENT_LENGTH, content_len.into());
+        if content_len.is_some() {
+            res_headers.insert(header::ACCEPT_RANGES, header::HeaderValue::from_static("bytes"));
+        }
+        if let Some(cl) = content_len {
+            res_headers.insert(header::CONTENT_LENGTH, cl.into());
+        }
         if let Ok(v) = meta.content_type.parse() {
             res_headers.insert(header::CONTENT_TYPE, v);
         }

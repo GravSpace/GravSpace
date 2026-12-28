@@ -3,7 +3,10 @@ use super::xml::{
     S3_XML_NS,
 };
 use crate::auth::signature::percent_decode;
-use crate::db;
+use crate::db::{
+    self,
+    objects_query::{list_objects_range_paged, list_objects_with_slash_delimiter, DelimiterListItem},
+};
 use crate::storage::FileStorage;
 use crate::workers::sync_discovery::{list_all_objects, scan_disk_prefix, schedule_bucket_sync};
 use axum::{
@@ -86,22 +89,66 @@ pub async fn list_objects_s3(storage: &FileStorage, bucket: String, query_str: &
         .trim_start_matches('/')
         .to_string();
 
-    let objects = match list_all_objects(&conn, &bucket, &prefix).await {
-        Ok(objs) => objs,
-        Err(e) => return e.into_response(),
-    };
-
+    let resume_opt = (!resume_after.is_empty()).then_some(resume_after.as_str());
+    let fetch_limit = (max_keys.max(0) as usize).saturating_add(1);
     let mut entries = Vec::new();
     let mut prefix_set = BTreeSet::new();
     let mut db_prefixes = HashSet::new();
     let mut known_direct_files = HashSet::new();
+    let db_may_be_truncated;
 
-    for obj in objects {
-        let clean_key = obj.key.trim_start_matches('/').to_string();
-        if !delimiter.is_empty() {
-            if delimiter == "/" && !prefix.is_empty() && clean_key == prefix {
-                continue;
+    if max_keys == 0 {
+        db_may_be_truncated = false;
+    } else if delimiter == "/" {
+        let items = match list_objects_with_slash_delimiter(&conn, &bucket, &prefix, resume_opt, fetch_limit).await {
+            Ok(v) => v,
+            Err(e) => return e.into_response(),
+        };
+        db_may_be_truncated = items.len() > max_keys as usize;
+        for item in items {
+            match item {
+                DelimiterListItem::Prefix(p) => {
+                    db_prefixes.insert(p.clone());
+                    prefix_set.insert(p);
+                }
+                DelimiterListItem::Object(obj) => {
+                    let clean_key = obj.key.trim_start_matches('/').to_string();
+                    known_direct_files.insert(clean_key.clone());
+                    entries.push(ListEntry::Object(ObjectItem {
+                        key: clean_key,
+                        last_modified: format_s3_timestamp(&obj.modified_at),
+                        etag: obj.etag.unwrap_or_default(),
+                        size: obj.size,
+                        storage_class: "STANDARD".to_string(),
+                    }));
+                }
             }
+        }
+    } else if delimiter.is_empty() {
+        let objs = match list_objects_range_paged(&conn, &bucket, &prefix, resume_opt, fetch_limit).await {
+            Ok(v) => v,
+            Err(e) => return e.into_response(),
+        };
+        db_may_be_truncated = objs.len() > max_keys as usize;
+        for obj in objs {
+            let clean_key = obj.key.trim_start_matches('/').to_string();
+            known_direct_files.insert(clean_key.clone());
+            entries.push(ListEntry::Object(ObjectItem {
+                key: clean_key,
+                last_modified: format_s3_timestamp(&obj.modified_at),
+                etag: obj.etag.unwrap_or_default(),
+                size: obj.size,
+                storage_class: "STANDARD".to_string(),
+            }));
+        }
+    } else {
+        let objects = match list_all_objects(&conn, &bucket, &prefix).await {
+            Ok(objs) => objs,
+            Err(e) => return e.into_response(),
+        };
+        db_may_be_truncated = false;
+        for obj in objects {
+            let clean_key = obj.key.trim_start_matches('/').to_string();
             let rel = clean_key.strip_prefix(&prefix).unwrap_or(&clean_key);
             if let Some((dir, _)) = rel.split_once(&delimiter) {
                 let full_prefix = format!("{prefix}{dir}{delimiter}");
@@ -109,15 +156,15 @@ pub async fn list_objects_s3(storage: &FileStorage, bucket: String, query_str: &
                 prefix_set.insert(full_prefix);
                 continue;
             }
+            known_direct_files.insert(clean_key.clone());
+            entries.push(ListEntry::Object(ObjectItem {
+                key: clean_key,
+                last_modified: format_s3_timestamp(&obj.modified_at),
+                etag: obj.etag.unwrap_or_default(),
+                size: obj.size,
+                storage_class: "STANDARD".to_string(),
+            }));
         }
-        known_direct_files.insert(clean_key.clone());
-        entries.push(ListEntry::Object(ObjectItem {
-            key: clean_key,
-            last_modified: format_s3_timestamp(&obj.modified_at),
-            etag: obj.etag.unwrap_or_default(),
-            size: obj.size,
-            storage_class: "STANDARD".to_string(),
-        }));
     }
 
     if delimiter == "/" {
@@ -138,7 +185,8 @@ pub async fn list_objects_s3(storage: &FileStorage, bucket: String, query_str: &
         for folder in scan.folders {
             prefix_set.insert(folder);
         }
-        if has_new_folder || scan.has_unindexed_files {
+        // Only trigger background sync from a non-truncated page to avoid false positives on large buckets.
+        if !db_may_be_truncated && resume_after.is_empty() && (has_new_folder || scan.has_unindexed_files) {
             schedule_bucket_sync(storage.clone(), bucket.clone());
         }
     }
