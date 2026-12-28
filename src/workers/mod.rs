@@ -10,6 +10,7 @@ pub mod lifecycle;
 pub mod notifications;
 pub mod sync;
 pub mod sync_discovery;
+pub mod sync_walk;
 pub mod telegram_worker;
 pub mod trash;
 

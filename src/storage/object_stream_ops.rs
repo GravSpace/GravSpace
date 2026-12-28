@@ -2,13 +2,13 @@ use super::engine::FileStorage;
 use super::object_ops::ObjectMeta;
 use crate::db::{self, objects::ObjectRow};
 use crate::error::{AppError, StorageError};
-use bytes::Bytes;
+use bytes::{Bytes, BytesMut};
 use futures_util::Stream;
 use std::fs;
 use std::path::{Path, PathBuf};
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 
-const STREAM_CHUNK_BYTES: usize = 65_536;
+pub(crate) const STREAM_CHUNK_BYTES: usize = 524_288;
 
 fn resolve_ptr_file(dir: &Path) -> PathBuf {
     let latest = dir.join("latest");
@@ -204,27 +204,38 @@ impl FileStorage {
         };
         let v_id = v_id_raw.trim_matches('\'');
 
-        let path = self.object_path(bucket, key, v_id);
-        let file_path = if path.is_file() {
-            path
-        } else if path.is_dir() {
-            resolve_ptr_file(&path)
-        } else {
-            let legacy = self.object_path(bucket, key, "legacy");
-            if legacy.is_file() {
-                legacy
-            } else if legacy.is_dir() {
-                resolve_ptr_file(&legacy)
-            } else {
-                legacy
-            }
-        };
-
-        let fs_meta = tokio::fs::metadata(&file_path)
-            .await
-            .map_err(|_| StorageError::ObjectNotFound(format!("{bucket}/{key}")))?;
-        Ok(Some((file_path, fs_meta.len() as i64, meta)))
+        let (file_path, total_len) = resolve_disk_file_path(self, bucket, key, v_id).await?;
+        Ok(Some((file_path, total_len, meta)))
     }
+}
+
+/// Resolves the physical disk file path and byte length without blocking Tokio worker threads.
+pub(crate) async fn resolve_disk_file_path(
+    storage: &FileStorage,
+    bucket: &str,
+    key: &str,
+    v_id: &str,
+) -> Result<(PathBuf, i64), AppError> {
+    let candidates = [
+        storage.object_path(bucket, key, v_id),
+        storage.object_path(bucket, key, "legacy"),
+    ];
+    for candidate in candidates {
+        match tokio::fs::metadata(&candidate).await {
+            Ok(meta) if meta.is_file() => return Ok((candidate, meta.len() as i64)),
+            Ok(meta) if meta.is_dir() => {
+                let resolved = tokio::task::spawn_blocking(move || resolve_ptr_file(&candidate))
+                    .await
+                    .map_err(|e| StorageError::Io(e.to_string()))?;
+                let fs_meta = tokio::fs::metadata(&resolved)
+                    .await
+                    .map_err(|_| StorageError::ObjectNotFound(format!("{bucket}/{key}")))?;
+                return Ok((resolved, fs_meta.len() as i64));
+            }
+            _ => continue,
+        }
+    }
+    Err(StorageError::ObjectNotFound(format!("{bucket}/{key}")).into())
 }
 
 /// Parses an HTTP `Range: bytes=...` header against `total_len` and returns `(start, end_inclusive)`.
@@ -269,24 +280,25 @@ pub fn parse_byte_range(range_header: &str, total_len: i64) -> Result<(u64, u64)
     Ok((start, end))
 }
 
-/// Streams a local file in 64 KiB chunks with constant memory usage.
+/// Streams a local file in 512 KiB zero-copy chunks with constant memory usage.
 pub fn open_object_byte_stream(
     path: PathBuf,
 ) -> impl Stream<Item = Result<Bytes, std::io::Error>> + Send + 'static {
     async_stream::try_stream! {
         let mut file = tokio::fs::File::open(path).await?;
-        let mut buf = vec![0u8; STREAM_CHUNK_BYTES];
+        let mut buf = BytesMut::with_capacity(STREAM_CHUNK_BYTES);
         loop {
-            let n = file.read(&mut buf).await?;
+            buf.reserve(STREAM_CHUNK_BYTES);
+            let n = file.read_buf(&mut buf).await?;
             if n == 0 {
                 break;
             }
-            yield Bytes::copy_from_slice(&buf[..n]);
+            yield buf.split().freeze();
         }
     }
 }
 
-/// Streams a specific byte slice `[start, start + length)` from disk in 64 KiB chunks.
+/// Streams a specific byte slice `[start, start + length)` from disk in 512 KiB zero-copy chunks.
 pub fn open_object_range_stream(
     path: PathBuf,
     start: u64,
@@ -296,15 +308,18 @@ pub fn open_object_range_stream(
         let mut file = tokio::fs::File::open(path).await?;
         file.seek(std::io::SeekFrom::Start(start)).await?;
         let mut remaining = length;
-        let mut buf = vec![0u8; STREAM_CHUNK_BYTES];
+        let mut buf = BytesMut::with_capacity(STREAM_CHUNK_BYTES);
         while remaining > 0 {
-            let to_read = (remaining as usize).min(buf.len());
-            let n = file.read(&mut buf[..to_read]).await?;
+            let to_read = (remaining as usize).min(STREAM_CHUNK_BYTES);
+            buf.reserve(to_read);
+            let n = file.read_buf(&mut buf).await?;
             if n == 0 {
                 break;
             }
-            remaining -= n as u64;
-            yield Bytes::copy_from_slice(&buf[..n]);
+            let take = (n as u64).min(remaining) as usize;
+            remaining -= take as u64;
+            yield buf.split_to(take).freeze();
+            buf.clear();
         }
     }
 }

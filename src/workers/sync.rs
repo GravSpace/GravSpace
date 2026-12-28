@@ -1,10 +1,12 @@
-use crate::db::{self, objects::ObjectRow};
+use crate::db::{self, objects::ObjectRow, objects_query::ExistingObjectState};
 use crate::storage::FileStorage;
-use chrono::{DateTime, NaiveDateTime, SecondsFormat, Utc};
+use crate::workers::sync_walk::{collect_bucket_entries, DiscoveredEntry};
+use chrono::{DateTime, NaiveDateTime};
 use std::fs;
-use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tracing::{error, info};
+
+pub(crate) use crate::workers::sync_walk::is_version_dir;
 
 pub async fn start_sync_worker(storage: FileStorage, interval_secs: u64) {
     info!("Filesystem sync worker started with interval: {interval_secs}s");
@@ -38,29 +40,161 @@ pub async fn sync_all(storage: &FileStorage) -> Result<(), String> {
 }
 
 pub async fn sync_bucket(storage: &FileStorage, bucket: &str) -> Result<(), String> {
+    let Some(_guard) = crate::workers::sync_discovery::try_acquire_sync_guard(bucket) else {
+        return Ok(());
+    };
     let bucket_dir = storage.root.join(bucket);
     if !bucket_dir.is_dir() {
         return Ok(());
     }
 
     // Ensure bucket exists in DB and read its versioning flag once
-    let mut versioning_enabled = false;
-    if let Ok(conn) = storage.db.conn() {
-        let _ = db::buckets::create_bucket(&conn, bucket, "admin").await;
-        versioning_enabled = db::buckets::get_bucket_versioning(&conn, bucket)
-            .await
-            .unwrap_or(false);
-    }
+    let conn = storage.db.conn().map_err(|e| e.to_string())?;
+    let _ = db::buckets::create_bucket(&conn, bucket, "admin").await;
+    let versioning_enabled = db::buckets::get_bucket_versioning(&conn, bucket)
+        .await
+        .unwrap_or(false);
 
-    walk_and_index(storage, bucket, &bucket_dir, "", versioning_enabled).await
+    let dir_c = bucket_dir.clone();
+    let entries = tokio::task::spawn_blocking(move || collect_bucket_entries(&dir_c, versioning_enabled))
+        .await
+        .map_err(|e| e.to_string())?;
+
+    let existing_index = db::objects_query::load_bucket_sync_index(&conn, bucket)
+        .await
+        .unwrap_or_default();
+
+    for entry in entries {
+        match entry {
+            DiscoveredEntry::VersionedFile { key, version_id, size, disk_mtime } => {
+                let state = existing_index.get(&(key.clone(), version_id.clone()));
+                if !should_sync_state(state, size, &disk_mtime) {
+                    continue;
+                }
+                let existing = db::objects::get_object_any_status(&conn, bucket, &key, &version_id)
+                    .await
+                    .ok()
+                    .flatten();
+                if !should_sync_object(existing.as_ref(), size, &disk_mtime) {
+                    continue;
+                }
+                let row = ObjectRow {
+                    id: 0,
+                    bucket: bucket.to_string(),
+                    key: key.clone(),
+                    version_id,
+                    size,
+                    etag: existing.as_ref().and_then(|r| r.etag.clone()).or_else(|| Some(format!("\"{size}\""))),
+                    content_type: Some(
+                        mime_guess::from_path(&key)
+                            .first_raw()
+                            .unwrap_or("application/octet-stream")
+                            .to_string(),
+                    ),
+                    modified_at: disk_mtime,
+                    is_latest: true,
+                    encryption_type: existing.as_ref().and_then(|r| r.encryption_type.clone()),
+                    retain_until_date: existing.as_ref().and_then(|r| r.retain_until_date.clone()),
+                    legal_hold: existing.as_ref().is_some_and(|r| r.legal_hold),
+                    lock_mode: existing.as_ref().and_then(|r| r.lock_mode.clone()),
+                    deleted_at: None,
+                    legal_hold_reason: existing.as_ref().and_then(|r| r.legal_hold_reason.clone()),
+                    content_hash: existing.as_ref().and_then(|r| r.content_hash.clone()),
+                    compression_type: existing.as_ref().and_then(|r| r.compression_type.clone()),
+                    original_size: existing.as_ref().and_then(|r| r.original_size),
+                    is_deduplicated: existing.as_ref().is_some_and(|r| r.is_deduplicated),
+                };
+                let _ = db::objects::upsert_object(&conn, &row).await;
+            }
+            DiscoveredEntry::PlainFile { key, size, disk_mtime } => {
+                let state = existing_index
+                    .get(&(key.clone(), String::new()))
+                    .or_else(|| existing_index.get(&(key.clone(), "legacy".to_string())));
+                if !should_sync_state(state, size, &disk_mtime) {
+                    continue;
+                }
+                let existing = match db::objects::get_object_any_status(&conn, bucket, &key, "").await.ok().flatten() {
+                    Some(row) => Some(row),
+                    None => db::objects::get_object_any_status(&conn, bucket, &key, "legacy").await.ok().flatten(),
+                };
+                if !should_sync_object(existing.as_ref(), size, &disk_mtime) {
+                    continue;
+                }
+                let version_id = existing.as_ref().map(|r| r.version_id.clone()).unwrap_or_default();
+                let row = ObjectRow {
+                    id: 0,
+                    bucket: bucket.to_string(),
+                    key: key.clone(),
+                    version_id,
+                    size,
+                    etag: Some(format!("\"{size}\"")),
+                    content_type: Some(
+                        mime_guess::from_path(&key)
+                            .first_raw()
+                            .unwrap_or("application/octet-stream")
+                            .to_string(),
+                    ),
+                    modified_at: disk_mtime,
+                    is_latest: true,
+                    encryption_type: existing.as_ref().and_then(|r| r.encryption_type.clone()),
+                    retain_until_date: existing.as_ref().and_then(|r| r.retain_until_date.clone()),
+                    legal_hold: existing.as_ref().is_some_and(|r| r.legal_hold),
+                    lock_mode: existing.as_ref().and_then(|r| r.lock_mode.clone()),
+                    deleted_at: None,
+                    legal_hold_reason: existing.as_ref().and_then(|r| r.legal_hold_reason.clone()),
+                    content_hash: None,
+                    compression_type: None,
+                    original_size: None,
+                    is_deduplicated: false,
+                };
+                let _ = db::objects::upsert_object(&conn, &row).await;
+            }
+            DiscoveredEntry::EmptyDir { prefix, disk_mtime } => {
+                if existing_index.contains_key(&(prefix.clone(), String::new())) {
+                    continue;
+                }
+                let marker = ObjectRow {
+                    id: 0,
+                    bucket: bucket.to_string(),
+                    key: prefix,
+                    version_id: String::new(),
+                    size: 0,
+                    etag: Some("\"0\"".to_string()),
+                    content_type: Some("application/x-directory".to_string()),
+                    modified_at: disk_mtime,
+                    is_latest: true,
+                    encryption_type: None,
+                    retain_until_date: None,
+                    legal_hold: false,
+                    lock_mode: None,
+                    deleted_at: None,
+                    legal_hold_reason: None,
+                    content_hash: None,
+                    compression_type: None,
+                    original_size: None,
+                    is_deduplicated: false,
+                };
+                let _ = db::objects::upsert_object(&conn, &marker).await;
+            }
+        }
+    }
+    Ok(())
 }
 
-fn file_modified_rfc3339(meta: &fs::Metadata) -> String {
-    let dt: DateTime<Utc> = meta
-        .modified()
-        .map(DateTime::<Utc>::from)
-        .unwrap_or_else(|_| Utc::now());
-    dt.to_rfc3339_opts(SecondsFormat::Secs, true)
+fn should_sync_state(existing: Option<&ExistingObjectState>, disk_size: i64, disk_mtime: &str) -> bool {
+    let Some(state) = existing else {
+        return true;
+    };
+    if state.deleted_at.is_some() {
+        return false;
+    }
+    if state.size != disk_size {
+        return true;
+    }
+    match (parse_utc_epoch_secs(disk_mtime), parse_utc_epoch_secs(&state.modified_at)) {
+        (Some(disk_ts), Some(db_ts)) => disk_ts > db_ts,
+        _ => false,
+    }
 }
 
 fn parse_utc_epoch_secs(raw: &str) -> Option<i64> {
@@ -96,260 +230,7 @@ pub(crate) fn should_sync_object(
     }
 }
 
-pub(crate) fn is_version_dir(dir: &Path, versioning_enabled: bool) -> Option<(PathBuf, String, u64, String)> {
-    let latest_path = dir.join("latest");
-    if latest_path.is_file() {
-        if let Ok(ptr) = fs::read_to_string(&latest_path) {
-            let trimmed = ptr.trim();
-            let v_path = dir.join(trimmed);
-            if v_path.is_file() {
-                if let Ok(m) = fs::metadata(&v_path) {
-                    return Some((v_path, trimmed.to_string(), m.len(), file_modified_rfc3339(&m)));
-                }
-            }
-        }
-        if let Ok(m) = fs::metadata(&latest_path) {
-            return Some((latest_path, "legacy".to_string(), m.len(), file_modified_rfc3339(&m)));
-        }
-    }
 
-    if !versioning_enabled {
-        return None;
-    }
-
-    if let Ok(entries) = fs::read_dir(dir) {
-        let mut newest_file = None;
-        let mut newest_time = std::time::SystemTime::UNIX_EPOCH;
-        let mut newest_size = 0;
-        let mut newest_v_id = String::new();
-        let mut newest_mod = String::new();
-        let mut has_version_files = false;
-        let mut has_non_version_entry = false;
-
-        for e in entries.flatten() {
-            let p = e.path();
-            if p.is_dir() {
-                has_non_version_entry = true;
-                break;
-            }
-            if p.is_file() {
-                let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
-                if name.ends_with(".tags") {
-                    continue;
-                }
-                let is_uuid = name.len() == 36 && name.chars().filter(|&c| c == '-').count() == 4;
-                let is_timestamp = name.len() >= 10 && name.chars().all(|c| c.is_ascii_digit());
-
-                if is_uuid || is_timestamp {
-                    has_version_files = true;
-                    if let Ok(m) = p.metadata() {
-                        if let Ok(mod_time) = m.modified() {
-                            if mod_time >= newest_time {
-                                newest_time = mod_time;
-                                newest_size = m.len();
-                                newest_v_id = name.to_string();
-                                newest_mod = file_modified_rfc3339(&m);
-                                newest_file = Some(p);
-                            }
-                        }
-                    }
-                } else {
-                    has_non_version_entry = true;
-                }
-            }
-        }
-
-        if has_version_files && !has_non_version_entry {
-            if let Some(target) = newest_file {
-                return Some((target, newest_v_id, newest_size, newest_mod));
-            }
-        }
-    }
-
-    None
-}
-
-async fn walk_and_index(
-    storage: &FileStorage,
-    bucket: &str,
-    dir: &Path,
-    prefix: &str,
-    versioning_enabled: bool,
-) -> Result<(), String> {
-    let entries = match fs::read_dir(dir) {
-        Ok(e) => e,
-        Err(_) => return Ok(()),
-    };
-
-    let mut has_visible_entry = false;
-    for entry in entries.flatten() {
-        let path = entry.path();
-        let file_name = entry.file_name().to_string_lossy().to_string();
-
-        if file_name.starts_with('.') {
-            continue;
-        }
-        has_visible_entry = true;
-
-        if path.is_dir() {
-            if let Some((_v_path, v_id, size, disk_mtime)) = is_version_dir(&path, versioning_enabled) {
-                let key = if prefix.is_empty() {
-                    file_name.clone()
-                } else {
-                    format!("{prefix}{file_name}")
-                };
-                let disk_size = size as i64;
-                let existing = if let Ok(conn) = storage.db.conn() {
-                    db::objects::get_object_any_status(&conn, bucket, &key, &v_id)
-                        .await
-                        .ok()
-                        .flatten()
-                } else {
-                    None
-                };
-                if !should_sync_object(existing.as_ref(), disk_size, &disk_mtime) {
-                    continue;
-                }
-                let row = ObjectRow {
-                    id: 0,
-                    bucket: bucket.to_string(),
-                    key: key.clone(),
-                    version_id: v_id,
-                    size: disk_size,
-                    etag: existing.as_ref().and_then(|r| r.etag.clone()).or_else(|| Some(format!("\"{size}\""))),
-                    content_type: Some(
-                        mime_guess::from_path(&key)
-                            .first_raw()
-                            .unwrap_or("application/octet-stream")
-                            .to_string(),
-                    ),
-                    modified_at: disk_mtime,
-                    is_latest: true,
-                    encryption_type: existing.as_ref().and_then(|r| r.encryption_type.clone()),
-                    retain_until_date: existing.as_ref().and_then(|r| r.retain_until_date.clone()),
-                    legal_hold: existing.as_ref().is_some_and(|r| r.legal_hold),
-                    lock_mode: existing.as_ref().and_then(|r| r.lock_mode.clone()),
-                    deleted_at: None,
-                    legal_hold_reason: existing.as_ref().and_then(|r| r.legal_hold_reason.clone()),
-                    content_hash: existing.as_ref().and_then(|r| r.content_hash.clone()),
-                    compression_type: existing.as_ref().and_then(|r| r.compression_type.clone()),
-                    original_size: existing.as_ref().and_then(|r| r.original_size),
-                    is_deduplicated: existing.as_ref().is_some_and(|r| r.is_deduplicated),
-                };
-                if let Ok(conn) = storage.db.conn() {
-                    let _ = db::objects::upsert_object(&conn, &row).await;
-                }
-                continue;
-            }
-
-            let next_prefix = if prefix.is_empty() {
-                format!("{file_name}/")
-            } else {
-                format!("{prefix}{file_name}/")
-            };
-            let _ = Box::pin(walk_and_index(storage, bucket, &path, &next_prefix, versioning_enabled)).await;
-        } else if path.is_file() {
-            let key = if prefix.is_empty() {
-                file_name.clone()
-            } else {
-                format!("{prefix}{file_name}")
-            };
-
-            let meta = match fs::metadata(&path) {
-                Ok(m) => m,
-                Err(_) => continue,
-            };
-            let disk_size = meta.len() as i64;
-            let disk_mtime = file_modified_rfc3339(&meta);
-
-            // Check canonical '' row first, then fallback to standalone 'legacy' row to avoid shadow duplicates
-            let existing = if let Ok(conn) = storage.db.conn() {
-                match db::objects::get_object_any_status(&conn, bucket, &key, "").await.ok().flatten() {
-                    Some(row) => Some(row),
-                    None => db::objects::get_object_any_status(&conn, bucket, &key, "legacy").await.ok().flatten(),
-                }
-            } else {
-                None
-            };
-            if !should_sync_object(existing.as_ref(), disk_size, &disk_mtime) {
-                continue;
-            }
-
-            let version_id = existing
-                .as_ref()
-                .map(|r| r.version_id.clone())
-                .unwrap_or_default();
-            let row = ObjectRow {
-                id: 0,
-                bucket: bucket.to_string(),
-                key: key.clone(),
-                version_id,
-                size: disk_size,
-                etag: Some(format!("\"{disk_size}\"")),
-                content_type: Some(
-                    mime_guess::from_path(&key)
-                        .first_raw()
-                        .unwrap_or("application/octet-stream")
-                        .to_string(),
-                ),
-                modified_at: disk_mtime,
-                is_latest: true,
-                encryption_type: existing.as_ref().and_then(|r| r.encryption_type.clone()),
-                retain_until_date: existing.as_ref().and_then(|r| r.retain_until_date.clone()),
-                legal_hold: existing.as_ref().is_some_and(|r| r.legal_hold),
-                lock_mode: existing.as_ref().and_then(|r| r.lock_mode.clone()),
-                deleted_at: None,
-                legal_hold_reason: existing.as_ref().and_then(|r| r.legal_hold_reason.clone()),
-                content_hash: None,
-                compression_type: None,
-                original_size: None,
-                is_deduplicated: false,
-            };
-
-            if let Ok(conn) = storage.db.conn() {
-                let _ = db::objects::upsert_object(&conn, &row).await;
-            }
-        }
-    }
-
-    // Index empty non-hidden directories as virtual folder markers so they stay visible after sync.
-    if !prefix.is_empty() && !has_visible_entry {
-        if let Ok(conn) = storage.db.conn() {
-            let existing = db::objects::get_object_any_status(&conn, bucket, prefix, "")
-                .await
-                .ok()
-                .flatten();
-            if existing.is_none() {
-                let disk_mtime = fs::metadata(dir)
-                    .map(|m| file_modified_rfc3339(&m))
-                    .unwrap_or_else(|_| Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true));
-                let marker = ObjectRow {
-                    id: 0,
-                    bucket: bucket.to_string(),
-                    key: prefix.to_string(),
-                    version_id: String::new(),
-                    size: 0,
-                    etag: Some("\"0\"".to_string()),
-                    content_type: Some("application/x-directory".to_string()),
-                    modified_at: disk_mtime,
-                    is_latest: true,
-                    encryption_type: None,
-                    retain_until_date: None,
-                    legal_hold: false,
-                    lock_mode: None,
-                    deleted_at: None,
-                    legal_hold_reason: None,
-                    content_hash: None,
-                    compression_type: None,
-                    original_size: None,
-                    is_deduplicated: false,
-                };
-                let _ = db::objects::upsert_object(&conn, &marker).await;
-            }
-        }
-    }
-    Ok(())
-}
 
 #[cfg(test)]
 mod tests {

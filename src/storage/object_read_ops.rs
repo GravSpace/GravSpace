@@ -27,111 +27,117 @@ impl FileStorage {
         } else {
             version_id.unwrap_or("")
         };
-        let v_id = v_id_raw.trim_matches('\'');
+        let v_id = v_id_raw.trim_matches('\'').to_string();
+        let path = self.object_path(bucket, key, &v_id);
+        let legacy = self.object_path(bucket, key, "legacy");
+        let is_encrypted = meta.encryption_type.as_deref() == Some("AES256");
+        let is_gzip = meta.compression_type.as_deref() == Some("gzip");
+        let master_key = self.config.sse_master_key.clone();
+        let range_opt = range_header.map(str::to_string);
+        let not_found_key = format!("{bucket}/{key}");
 
-        let resolve_ptr = |p: &std::path::Path| -> PathBuf {
-            let latest = p.join("latest");
-            if latest.is_file() {
-                if let Ok(ptr) = fs::read_to_string(&latest) {
-                    let target = p.join(ptr.trim());
-                    if target.is_file() {
-                        return target;
-                    }
-                }
-            }
-            if let Ok(entries) = fs::read_dir(p) {
-                let mut newest = None;
-                let mut newest_time = std::time::SystemTime::UNIX_EPOCH;
-                for e in entries.flatten() {
-                    let ep = e.path();
-                    if ep.is_file()
-                        && !ep.ends_with("latest")
-                        && !ep.extension().is_some_and(|x| x == "tags")
-                    {
-                        if let Ok(Ok(mtime)) = ep.metadata().map(|m| m.modified()) {
-                            if mtime >= newest_time {
-                                newest_time = mtime;
-                                newest = Some(ep);
-                            }
+        // Offload blocking disk I/O, AES-GCM decryption, and gzip decompression off Tokio workers.
+        let (payload, content_range) = tokio::task::spawn_blocking(move || -> Result<(Vec<u8>, Option<String>), AppError> {
+            let resolve_ptr = |p: &std::path::Path| -> PathBuf {
+                let latest = p.join("latest");
+                if latest.is_file() {
+                    if let Ok(ptr) = fs::read_to_string(&latest) {
+                        let target = p.join(ptr.trim());
+                        if target.is_file() {
+                            return target;
                         }
                     }
                 }
-                if let Some(n) = newest {
-                    return n;
+                if let Ok(entries) = fs::read_dir(p) {
+                    let mut newest = None;
+                    let mut newest_time = std::time::SystemTime::UNIX_EPOCH;
+                    for e in entries.flatten() {
+                        let ep = e.path();
+                        if ep.is_file()
+                            && !ep.ends_with("latest")
+                            && !ep.extension().is_some_and(|x| x == "tags")
+                        {
+                            if let Ok(Ok(mtime)) = ep.metadata().map(|m| m.modified()) {
+                                if mtime >= newest_time {
+                                    newest_time = mtime;
+                                    newest = Some(ep);
+                                }
+                            }
+                        }
+                    }
+                    if let Some(n) = newest {
+                        return n;
+                    }
                 }
-            }
-            latest
-        };
+                latest
+            };
 
-        let path = self.object_path(bucket, key, v_id);
-        let file_path = if path.is_file() {
-            path
-        } else if path.is_dir() {
-            resolve_ptr(&path)
-        } else {
-            let legacy = self.object_path(bucket, key, "legacy");
-            if legacy.is_file() {
+            let file_path = if path.is_file() {
+                path
+            } else if path.is_dir() {
+                resolve_ptr(&path)
+            } else if legacy.is_file() {
                 legacy
             } else if legacy.is_dir() {
                 resolve_ptr(&legacy)
             } else {
                 legacy
-            }
-        };
+            };
 
-        let raw_data = fs::read(&file_path)
-            .map_err(|_| StorageError::ObjectNotFound(format!("{bucket}/{key}")))?;
+            let raw_data = fs::read(&file_path)
+                .map_err(|_| StorageError::ObjectNotFound(not_found_key))?;
 
-        let decrypted = if meta.encryption_type.as_deref() == Some("AES256") {
-            decrypt_bytes(&self.config.sse_master_key, &raw_data)
-                .map_err(|e| StorageError::Io(e.to_string()))?
-        } else {
-            raw_data
-        };
+            let decrypted = if is_encrypted {
+                decrypt_bytes(&master_key, &raw_data)
+                    .map_err(|e| StorageError::Io(e.to_string()))?
+            } else {
+                raw_data
+            };
 
-        let full_data = if meta.compression_type.as_deref() == Some("gzip") {
-            use flate2::read::GzDecoder;
-            use std::io::Read;
-            let mut decoder = GzDecoder::new(&decrypted[..]);
-            let mut decompressed = Vec::new();
-            if decoder.read_to_end(&mut decompressed).is_ok() {
-                decompressed
+            let full_data = if is_gzip {
+                use flate2::read::GzDecoder;
+                use std::io::Read;
+                let mut decoder = GzDecoder::new(&decrypted[..]);
+                let mut decompressed = Vec::new();
+                if decoder.read_to_end(&mut decompressed).is_ok() {
+                    decompressed
+                } else {
+                    decrypted
+                }
             } else {
                 decrypted
-            }
-        } else {
-            decrypted
-        };
+            };
 
-        // Handle Range header: bytes=start-end
-        if let Some(range) = range_header {
-            if let Some(stripped) = range.strip_prefix("bytes=") {
-                let total = full_data.len() as i64;
-                if let Some((start_s, end_s)) = stripped.split_once('-') {
-                    let start: i64 = start_s.parse().unwrap_or(0);
-                    let mut end: i64 = if end_s.is_empty() {
-                        total - 1
-                    } else {
-                        end_s.parse().unwrap_or(total - 1)
-                    };
-                    if end >= total {
-                        end = total - 1;
-                    }
-
-                    if start <= end && start < total {
-                        let slice = full_data[start as usize..=end as usize].to_vec();
-                        let content_range = format!("bytes {start}-{end}/{total}");
-                        let mut final_meta = meta;
-                        final_meta.size = slice.len() as i64;
-                        return Ok((slice, final_meta, Some(content_range)));
+            if let Some(range) = range_opt {
+                if let Some(stripped) = range.strip_prefix("bytes=") {
+                    let total = full_data.len() as i64;
+                    if let Some((start_s, end_s)) = stripped.split_once('-') {
+                        let start: i64 = start_s.parse().unwrap_or(0);
+                        let mut end: i64 = if end_s.is_empty() {
+                            total - 1
+                        } else {
+                            end_s.parse().unwrap_or(total - 1)
+                        };
+                        if end >= total {
+                            end = total - 1;
+                        }
+                        if start <= end && start < total {
+                            let slice = full_data[start as usize..=end as usize].to_vec();
+                            let cr = format!("bytes {start}-{end}/{total}");
+                            return Ok((slice, Some(cr)));
+                        }
                     }
                 }
             }
-        }
+
+            Ok((full_data, None))
+        })
+        .await
+        .map_err(|e| StorageError::Io(e.to_string()))??;
 
         let mut final_meta = meta;
-        final_meta.size = full_data.len() as i64;
-        Ok((full_data, final_meta, None))
+        final_meta.size = payload.len() as i64;
+        Ok((payload, final_meta, content_range))
     }
 
     pub async fn stat_object(

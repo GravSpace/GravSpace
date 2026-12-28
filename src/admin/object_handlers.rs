@@ -1,9 +1,8 @@
 use std::collections::{HashMap, HashSet};
 use crate::db;
 use crate::error::AppError;
-use crate::storage::{object_stream_ops::open_object_byte_stream, FileStorage};
+use crate::storage::{object_gzip_stream::build_stream_response_parts, FileStorage};
 use axum::{
-    body::Body,
     extract::{Path, Query, State},
     http::{header, HeaderMap, StatusCode},
     response::{IntoResponse, Response},
@@ -18,6 +17,23 @@ pub struct ListObjectsQuery {
     pub delimiter: Option<String>,
     pub search: Option<String>,
     pub versions: Option<bool>,
+    pub limit: Option<usize>,
+    pub cursor: Option<String>,
+}
+
+fn format_object_json(o: &db::objects::ObjectRow) -> serde_json::Value {
+    let clean_key = o.key.trim_start_matches('/');
+    let mod_utc = format_utc_timestamp(&o.modified_at);
+    json!({
+        "Key": clean_key, "key": clean_key, "Size": o.size, "size": o.size,
+        "ETag": o.etag, "etag": o.etag, "ContentType": o.content_type, "content_type": o.content_type,
+        "ModTime": mod_utc, "LastModified": mod_utc, "modified_at": mod_utc,
+        "VersionID": o.version_id, "version_id": o.version_id,
+        "IsLatest": o.is_latest, "is_latest": o.is_latest,
+        "LockMode": o.lock_mode, "lock_mode": o.lock_mode,
+        "LockUntil": o.retain_until_date, "lock_until": o.retain_until_date,
+        "LegalHold": o.legal_hold, "legal_hold": o.legal_hold,
+    })
 }
 
 fn format_utc_timestamp(raw: &str) -> String {
@@ -32,86 +48,81 @@ pub async fn list_objects(
     let conn = storage.db.conn()?;
     let prefix = query.prefix.unwrap_or_default().trim_start_matches('/').to_string();
     let delimiter = query.delimiter.unwrap_or_default();
-    let raw_objects = crate::workers::sync_discovery::list_all_objects(&conn, &bucket, &prefix).await?;
-
+    let search_lower = query.search.as_deref().filter(|q| !q.is_empty()).map(|q| q.to_lowercase());
+    let cursor_opt = query.cursor.as_deref().filter(|s| !s.is_empty());
+    let page_limit = query.limit.unwrap_or(50_000).clamp(1, 50_000);
     let mut objects = Vec::new();
     let mut common_prefixes = Vec::new();
     let mut seen_prefixes = HashSet::new();
     let mut db_prefixes = HashSet::new();
     let mut known_direct_files = HashSet::new();
-    let search_lower = query
-        .search
-        .as_deref()
-        .filter(|q| !q.is_empty())
-        .map(|q| q.to_lowercase());
+    let mut is_truncated = false;
+    let mut last_item_key: Option<String> = None;
 
-    for o in raw_objects {
-        let clean_key = o.key.trim_start_matches('/');
-        if let Some(ref q) = search_lower {
-            if !clean_key.to_lowercase().contains(q) {
-                continue;
-            }
-        }
-
-        // Folder grouping with delimiter
-        if !delimiter.is_empty() {
-            let rel = clean_key.strip_prefix(&prefix).unwrap_or(clean_key);
-            if let Some((dir, _)) = rel.split_once(&delimiter) {
-                let full_prefix = format!("{prefix}{dir}{delimiter}");
-                db_prefixes.insert(full_prefix.clone());
-                if seen_prefixes.insert(full_prefix.clone()) {
-                    common_prefixes.push(full_prefix);
+    if delimiter == "/" && search_lower.is_none() {
+        let items = db::objects_query::list_objects_with_slash_delimiter(
+            &conn, &bucket, &prefix, cursor_opt, page_limit.saturating_add(1),
+        ).await?;
+        is_truncated = items.len() > page_limit;
+        for item in items.into_iter().take(page_limit) {
+            last_item_key = Some(item.sort_key().to_string());
+            match item {
+                db::objects_query::DelimiterListItem::Prefix(p) => {
+                    db_prefixes.insert(p.clone());
+                    if seen_prefixes.insert(p.clone()) {
+                        common_prefixes.push(p);
+                    }
                 }
-                continue;
+                db::objects_query::DelimiterListItem::Object(o) => {
+                    known_direct_files.insert(o.key.trim_start_matches('/').to_string());
+                    objects.push(format_object_json(&o));
+                }
             }
         }
-        known_direct_files.insert(clean_key.to_string());
-
-        let mod_utc = format_utc_timestamp(&o.modified_at);
-        objects.push(json!({
-            "Key": clean_key,
-            "key": clean_key,
-            "Size": o.size,
-            "size": o.size,
-            "ETag": o.etag,
-            "etag": o.etag,
-            "ContentType": o.content_type,
-            "content_type": o.content_type,
-            "ModTime": mod_utc,
-            "LastModified": mod_utc,
-            "modified_at": mod_utc,
-            "VersionID": o.version_id,
-            "version_id": o.version_id,
-            "IsLatest": o.is_latest,
-            "is_latest": o.is_latest,
-            "LockMode": o.lock_mode,
-            "lock_mode": o.lock_mode,
-            "LockUntil": o.retain_until_date,
-            "lock_until": o.retain_until_date,
-            "LegalHold": o.legal_hold,
-            "legal_hold": o.legal_hold,
-        }));
+    } else if delimiter.is_empty() && search_lower.is_none() {
+        let rows = db::objects_query::list_objects_range_paged(
+            &conn, &bucket, &prefix, cursor_opt, page_limit.saturating_add(1),
+        ).await?;
+        is_truncated = rows.len() > page_limit;
+        for o in rows.into_iter().take(page_limit) {
+            last_item_key = Some(o.key.clone());
+            known_direct_files.insert(o.key.trim_start_matches('/').to_string());
+            objects.push(format_object_json(&o));
+        }
+    } else {
+        let raw_objects = crate::workers::sync_discovery::list_all_objects(&conn, &bucket, &prefix).await?;
+        for o in raw_objects {
+            let clean_key = o.key.trim_start_matches('/');
+            if let Some(ref q) = search_lower {
+                if !clean_key.to_lowercase().contains(q) {
+                    continue;
+                }
+            }
+            if !delimiter.is_empty() {
+                let rel = clean_key.strip_prefix(&prefix).unwrap_or(clean_key);
+                if let Some((dir, _)) = rel.split_once(&delimiter) {
+                    let full_prefix = format!("{prefix}{dir}{delimiter}");
+                    db_prefixes.insert(full_prefix.clone());
+                    if seen_prefixes.insert(full_prefix.clone()) {
+                        common_prefixes.push(full_prefix);
+                    }
+                    continue;
+                }
+            }
+            known_direct_files.insert(clean_key.to_string());
+            objects.push(format_object_json(&o));
+        }
     }
 
     if delimiter == "/" {
-        let versioning_enabled = db::buckets::get_bucket_versioning(&conn, &bucket)
-            .await
-            .unwrap_or(false);
+        let versioning_enabled = db::buckets::get_bucket_versioning(&conn, &bucket).await.unwrap_or(false);
         let root = storage.root.clone();
         let bucket_c = bucket.clone();
         let prefix_c = prefix.clone();
         let known_c = known_direct_files;
         let scan = tokio::task::spawn_blocking(move || {
-            crate::workers::sync_discovery::scan_disk_prefix(
-                &root,
-                &bucket_c,
-                &prefix_c,
-                &known_c,
-                versioning_enabled,
-            )
-        })
-        .await
-        .unwrap_or_default();
+            crate::workers::sync_discovery::scan_disk_prefix(&root, &bucket_c, &prefix_c, &known_c, versioning_enabled)
+        }).await.unwrap_or_default();
 
         let has_new_folder = scan.folders.iter().any(|f| !db_prefixes.contains(f));
         for folder in scan.folders {
@@ -125,7 +136,7 @@ pub async fn list_objects(
             }
         }
         common_prefixes.sort();
-        if search_lower.is_none() && (has_new_folder || scan.has_unindexed_files) {
+        if search_lower.is_none() && !is_truncated && cursor_opt.is_none() && (has_new_folder || scan.has_unindexed_files) {
             crate::workers::sync_discovery::schedule_bucket_sync(storage.clone(), bucket.clone());
         }
     }
@@ -135,47 +146,26 @@ pub async fn list_objects(
         let raw_versions = db::objects::list_object_versions(&conn, &bucket, &prefix).await?;
         for v in raw_versions {
             let clean_key = v.key.trim_start_matches('/');
-            if let Some(ref q) = query.search {
-                if !q.is_empty() && !clean_key.to_lowercase().contains(&q.to_lowercase()) {
+            if let Some(ref q) = search_lower {
+                if !clean_key.to_lowercase().contains(q) {
                     continue;
                 }
             }
-            let mod_utc = format_utc_timestamp(&v.modified_at);
-            versions.push(json!({
-                "Key": clean_key,
-                "key": clean_key,
-                "Size": v.size,
-                "size": v.size,
-                "ETag": v.etag,
-                "etag": v.etag,
-                "ContentType": v.content_type,
-                "content_type": v.content_type,
-                "ModTime": mod_utc,
-                "LastModified": mod_utc,
-                "modified_at": mod_utc,
-                "VersionID": v.version_id,
-                "version_id": v.version_id,
-                "IsLatest": v.is_latest,
-                "is_latest": v.is_latest,
-                "LockMode": v.lock_mode,
-                "lock_mode": v.lock_mode,
-                "LockUntil": v.retain_until_date,
-                "lock_until": v.retain_until_date,
-                "LegalHold": v.legal_hold,
-                "legal_hold": v.legal_hold,
-            }));
+            versions.push(format_object_json(&v));
         }
     }
 
+    let next_cursor = is_truncated.then_some(last_item_key).flatten();
     Ok((
         StatusCode::OK,
         Json(json!({
             "objects": objects,
             "versions": versions,
             "common_prefixes": common_prefixes,
+            "is_truncated": is_truncated,
+            "next_cursor": next_cursor,
         })),
-    )
-        .into_response())
+    ).into_response())
 }
 
 #[derive(Deserialize, Default)]
@@ -191,16 +181,18 @@ pub async fn get_object(
     Query(query): Query<ObjectVersionQuery>,
 ) -> Result<Response, AppError> {
     let vid = query.version_id.as_deref().or(query.version_id_camel.as_deref());
-    let (mut res, meta) = if let Some((path, total_len, meta)) =
-        storage.resolve_raw_object_path(&bucket, &key, vid).await?
+    let (mut res, meta) = if let Some(streamable) =
+        storage.resolve_streamable_object(&bucket, &key, vid).await?
     {
+        let (status, _, content_len, body) = build_stream_response_parts(&streamable, None)?;
         let mut r = Response::builder()
-            .status(StatusCode::OK)
-            .body(Body::from_stream(open_object_byte_stream(path)))
+            .status(status)
+            .body(body)
             .map_err(|e| AppError::Internal(e.to_string()))?;
-        r.headers_mut()
-            .insert(header::CONTENT_LENGTH, (total_len.max(0) as u64).into());
-        (r, meta)
+        if let Some(cl) = content_len {
+            r.headers_mut().insert(header::CONTENT_LENGTH, cl.into());
+        }
+        (r, streamable.into_meta())
     } else {
         let (data, meta, _) = storage.get_object(&bucket, &key, vid, None).await?;
         ((StatusCode::OK, data).into_response(), meta)
@@ -233,16 +225,18 @@ pub async fn download_object(
     Query(query): Query<ObjectVersionQuery>,
 ) -> Result<Response, AppError> {
     let vid = query.version_id.as_deref().or(query.version_id_camel.as_deref());
-    let (mut res, meta) = if let Some((path, total_len, meta)) =
-        storage.resolve_raw_object_path(&bucket, &key, vid).await?
+    let (mut res, meta) = if let Some(streamable) =
+        storage.resolve_streamable_object(&bucket, &key, vid).await?
     {
+        let (status, _, content_len, body) = build_stream_response_parts(&streamable, None)?;
         let mut r = Response::builder()
-            .status(StatusCode::OK)
-            .body(Body::from_stream(open_object_byte_stream(path)))
+            .status(status)
+            .body(body)
             .map_err(|e| AppError::Internal(e.to_string()))?;
-        r.headers_mut()
-            .insert(header::CONTENT_LENGTH, (total_len.max(0) as u64).into());
-        (r, meta)
+        if let Some(cl) = content_len {
+            r.headers_mut().insert(header::CONTENT_LENGTH, cl.into());
+        }
+        (r, streamable.into_meta())
     } else {
         let (data, meta, _) = storage.get_object(&bucket, &key, vid, None).await?;
         ((StatusCode::OK, data).into_response(), meta)
